@@ -1,0 +1,8 @@
+{
+  "target": {
+    "project_id": "7efacbdb-46c2-45e9-a369-864157d219d7",
+    "supabase_project_id": "fiexmmkokvmpguzevcnb"
+  },
+  "base_sha": "c3e05cae3359d1a43646f1060986e474c8c0a399",
+  "migration_count": 1
+}
