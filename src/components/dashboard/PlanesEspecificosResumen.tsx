@@ -71,7 +71,7 @@ export function PlanesEspecificosResumen({ baseFilter }: Props) {
           >
             <div className="flex items-center gap-2 mb-1">
               <CheckCircle2 className="w-4 h-4 text-status-ok" />
-              <span className="text-sm text-muted-foreground">Validados</span>
+              <span className="text-sm text-muted-foreground">En curso</span>
             </div>
             <p className="text-2xl font-bold">{stats.validados}</p>
           </div>

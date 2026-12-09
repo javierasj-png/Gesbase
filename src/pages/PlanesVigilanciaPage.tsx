@@ -53,7 +53,7 @@ import { format, parseISO } from 'date-fns';
 
 const ESTADO_LABEL: Record<string, string> = {
   propuesta: 'Propuesta',
-  validado: 'Validado',
+  validado: 'En curso',
   completado: 'Completado',
   archivado: 'Archivado',
 };

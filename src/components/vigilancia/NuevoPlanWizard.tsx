@@ -244,7 +244,7 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
           fecha_inicio: fechaInicio,
           fecha_fin: fechaFin,
           distribucion,
-          estado: 'propuesta',
+          estado: 'validado',
           created_by: user?.id ?? null,
           updated_by: user?.id ?? null,
         })
@@ -264,13 +264,24 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
       // Acciones definidas a nivel de base: se reparten en rotación entre los
       // maquinistas seleccionados (orden aleatorio), sin superar el máximo por agente.
       const reparto = asignacion ?? generarReparto(seleccionados);
-      for (const { tipo, mid } of reparto) {
+      const span = Math.max(0, Math.round((new Date(fechaFin).getTime() - new Date(fechaInicio).getTime()) / 86400000));
+      const fechaDe = (i: number) => {
+        const off = distribucion === 'aleatoria'
+          ? Math.floor(Math.random() * (span + 1))
+          : distribucion === 'uniforme'
+          ? Math.round(((i + 0.5) * span) / Math.max(1, reparto.length))
+          : 0;
+        const d = new Date(fechaInicio);
+        d.setDate(d.getDate() + off);
+        return d.toISOString().slice(0, 10);
+      };
+      for (const [i, { tipo, mid }] of reparto.entries()) {
         filas.push({
           plan_id: plan!.id,
           maquinista_id: mid,
           tipo_accion: tipo,
           tipo_accion_libre: tipo === 'otros' ? tipoLibre.trim() || null : null,
-          fecha_prevista: fechaInicio,
+          fecha_prevista: fechaDe(i),
           created_by: user?.id ?? null,
         });
       }
@@ -279,7 +290,7 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
         if (accError) throw accError;
       }
 
-      toast({ title: 'Borrador guardado', description: `Plan "${nombre}" creado con ${filas.length} acciones previstas.` });
+      toast({ title: 'Plan creado', description: `Plan "${nombre}" creado con ${filas.length} acciones previstas.` });
       onOpenChange(false);
       onCreated();
     } catch (e) {
@@ -559,7 +570,7 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
                 <SelectContent>
                   <SelectItem value="uniforme">Uniforme por meses</SelectItem>
                   <SelectItem value="aleatoria">Aleatoria dentro del periodo</SelectItem>
-                  <SelectItem value="manual">Manual (se ajusta en la propuesta)</SelectItem>
+                  <SelectItem value="manual">Manual (fechas ajustables en el plan)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -593,7 +604,7 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
           ) : (
             <Button disabled={!puedeAvanzar() || saving} onClick={guardarBorrador}>
               {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Guardar propuesta
+              Crear plan
             </Button>
           )}
         </DialogFooter>

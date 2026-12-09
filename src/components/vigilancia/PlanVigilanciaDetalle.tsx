@@ -25,7 +25,7 @@ import {
   type AccionPlanVigilancia,
   type PlanVigilanciaConProgreso,
 } from '@/hooks/usePlanesVigilancia';
-import { CalendarRange, CheckCircle2, Loader2, Mail, Save, Shuffle } from 'lucide-react';
+import { Loader2, Mail, Save } from 'lucide-react';
 
 import { ComunicacionNoConformidadesDialog } from './ComunicacionNoConformidadesDialog';
 
@@ -39,15 +39,6 @@ interface Props {
 interface Fila extends AccionPlanVigilancia {
   maquinistaNombre: string;
 }
-
-const dias = (a: string, b: string) =>
-  Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000));
-
-const sumarDias = (iso: string, n: number) => {
-  const d = new Date(iso);
-  d.setDate(d.getDate() + n);
-  return d.toISOString().slice(0, 10);
-};
 
 const hoyISO = () => new Date().toISOString().slice(0, 10);
 
@@ -138,23 +129,6 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
     if (open) cargar();
   }, [open, cargar]);
 
-  const generarPropuesta = () => {
-    if (!plan) return;
-    const span = dias(plan.fecha_inicio, plan.fecha_fin);
-    const total = filas.length || 1;
-    const nuevas = filas.map((f, i) => {
-      let offset: number;
-      if (plan.distribucion === 'aleatoria') {
-        offset = Math.floor(Math.random() * (span + 1));
-      } else {
-        offset = Math.round(((i + 0.5) * span) / total);
-      }
-      return { ...f, fecha_prevista: sumarDias(plan.fecha_inicio, offset) };
-    });
-    setFilas(nuevas);
-    toast({ title: 'Propuesta generada', description: 'Revisa las fechas y guarda la propuesta.' });
-  };
-
   const setFila = (id: string, patch: Partial<Fila>) =>
     setFilas((s) => s.map((f) => (f.id === id ? { ...f, ...patch } : f)));
 
@@ -191,7 +165,7 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
       }
 
       toast({
-        title: nuevoEstado === 'validado' ? 'Plan validado' : 'Cambios guardados',
+        title: 'Cambios guardados',
       });
       onChanged();
       await cargar();
@@ -248,16 +222,8 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
         </DialogHeader>
 
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={generarPropuesta} disabled={saving || plan.estado === 'archivado'}>
-            {plan.distribucion === 'aleatoria' ? <Shuffle className="w-4 h-4 mr-1" /> : <CalendarRange className="w-4 h-4 mr-1" />}
-            Generar propuesta de fechas
-          </Button>
-          {plan.estado === 'propuesta' ? (
-            <Button size="sm" onClick={() => guardar('validado')} disabled={saving}>
-              <CheckCircle2 className="w-4 h-4 mr-1" /> Validar plan
-            </Button>
-          ) : (
-            <Button size="sm" onClick={() => guardar()} disabled={saving}>
+          {plan.estado !== 'archivado' && (
+            <Button size="sm" onClick={() => guardar(plan.estado === 'propuesta' ? 'validado' : undefined)} disabled={saving}>
               <Save className="w-4 h-4 mr-1" /> Guardar cambios
             </Button>
           )}
