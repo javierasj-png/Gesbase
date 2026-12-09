@@ -49,7 +49,7 @@ interface Props {
   baseInicial?: string;
 }
 
-const PASOS = ['Categoría', 'Acciones', 'Alcance', 'Periodo'];
+const PASOS = ['Categoría y periodo', 'Acciones', 'Alcance', 'Distribución'];
 
 export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInicial }: Props) {
   const { toast } = useToast();
@@ -219,8 +219,15 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seleccionados, totalAcciones, maxPorAgente]);
 
+  // Duración del plan en meses (mínimo 1) para la autocalculadora de acciones/mes
+  const meses = useMemo(() => {
+    if (!fechaInicio || !fechaFin || fechaFin < fechaInicio) return 1;
+    const dias = (new Date(fechaFin).getTime() - new Date(fechaInicio).getTime()) / 86400000 + 1;
+    return Math.max(1, Math.round((dias / 30.44) * 10) / 10);
+  }, [fechaInicio, fechaFin]);
+
   const puedeAvanzar = () => {
-    if (paso === 0) return !!categoria && nombre.trim().length > 0 && !!base;
+    if (paso === 0) return !!categoria && nombre.trim().length > 0 && !!base && !!fechaInicio && !!fechaFin && fechaFin >= fechaInicio;
     if (paso === 1) return tiposElegidos.length > 0;
     if (paso === 2) return capacidadOk;
     if (paso === 3) return !!fechaInicio && !!fechaFin && fechaFin >= fechaInicio;
@@ -393,6 +400,19 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
                 <Input value={responsable} onChange={(e) => setResponsable(e.target.value)} />
               </div>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Fecha de inicio *</Label>
+                <Input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Fecha de fin *</Label>
+                <Input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
+              </div>
+            </div>
+            {fechaInicio && fechaFin && fechaFin < fechaInicio && (
+              <p className="text-sm text-destructive">La fecha de fin debe ser igual o posterior a la de inicio.</p>
+            )}
           </div>
         )}
 
@@ -400,7 +420,7 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
         {paso === 1 && (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              Selecciona los tipos de acción y el número total de acciones que debe realizar la base en el periodo.
+              Selecciona los tipos de acción e indica cuántas al mes o el total: el otro valor se calcula según el periodo del plan ({meses} {meses === 1 ? 'mes' : 'meses'}).
             </p>
             {tiposDisponibles.map((t) => {
               const val = seleccionTipos[t.id] || 0;
@@ -416,16 +436,35 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
                     <p className="text-sm font-medium">{t.nombre}</p>
                   </div>
 
-                  <Input
-                    type="number"
-                    min={1}
-                    className="w-20 h-8"
-                    value={val || ''}
-                    disabled={val === 0}
-                    onChange={(e) =>
-                      setSeleccionTipos((s) => ({ ...s, [t.id]: Math.max(1, parseInt(e.target.value || '1', 10)) }))
-                    }
-                  />
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="number"
+                      min={0.1}
+                      step={0.5}
+                      className="w-20 h-8"
+                      title="Acciones al mes"
+                      value={val ? Math.round((val / meses) * 10) / 10 : ''}
+                      disabled={val === 0}
+                      onChange={(e) => {
+                        const pm = parseFloat(e.target.value || '0');
+                        setSeleccionTipos((s) => ({ ...s, [t.id]: Math.max(1, Math.ceil(pm * meses)) }));
+                      }}
+                    />
+                    <span className="text-xs text-muted-foreground w-10">/mes</span>
+                    <span className="text-xs text-muted-foreground">=</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      className="w-20 h-8"
+                      title="Total de acciones en el periodo"
+                      value={val || ''}
+                      disabled={val === 0}
+                      onChange={(e) =>
+                        setSeleccionTipos((s) => ({ ...s, [t.id]: Math.max(1, parseInt(e.target.value || '1', 10)) }))
+                      }
+                    />
+                    <span className="text-xs text-muted-foreground">total</span>
+                  </div>
                 </div>
               );
             })}
@@ -550,19 +589,6 @@ export function NuevoPlanWizard({ open, onOpenChange, bases, onCreated, baseInic
         {/* Paso 4 */}
         {paso === 3 && (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Fecha de inicio *</Label>
-                <Input type="date" value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Fecha de fin *</Label>
-                <Input type="date" value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
-              </div>
-            </div>
-            {fechaInicio && fechaFin && fechaFin < fechaInicio && (
-              <p className="text-sm text-destructive">La fecha de fin debe ser igual o posterior a la de inicio.</p>
-            )}
             <div className="space-y-1.5">
               <Label>Distribución de las acciones</Label>
               <Select value={distribucion} onValueChange={(v) => setDistribucion(v as DistribucionPlan)}>
