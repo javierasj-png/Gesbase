@@ -24,11 +24,11 @@ Menú lateral: Cuadro de Mando, Maquinistas, Certificaciones, PE 16.03, PE 12.01
 - Panel de **Alertas**: vencimientos de certificaciones por inactividad, hitos pendientes y acciones urgentes.
 
 ### Maquinistas
-- Censo con filtros por base, estado (activo/inactivo) y búsqueda por nombre o matrícula.
-- Crear: botón **Nuevo Maquinista** → nombre, apellidos, matrícula, base, fecha de ingreso, email y teléfono.
+- Censo con filtros por base, estado (activo/inactivo) y búsqueda por nombre o matrícula. Columnas de licencia, seguimiento especial y estado general, y botón para descargar el **dosier PDF** de cada maquinista.
+- Dar de alta: **Administración → Maquinistas → Nuevo Maquinista** → matrícula, nombre y apellidos, base, correo corporativo (opcional), fecha de obtención de la licencia (caduca a los 10 años; aviso 6 meses antes) y fecha de primer servicio en producción.
 - Ficha del maquinista (clic en la fila), con pestañas: **Certificaciones**, **Plan Anual**, **Seg. Especial** (seguimientos especiales), **PE 16.03** y **PE 12.01**.
-- PE 16.03: marcar «Bajo PE 16.03» e indicar la «Fecha primer servicio»; el plan de 3 años se genera solo.
-- Inactividad: un maquinista puede pasar a inactivo por baja temporal o traslado externo (se registra el periodo). Mientras dura, queda fuera de la planificación y de las alertas. Al reactivarlo, las acciones vencidas durante la inactividad quedan justificadas automáticamente (PE 16.03, PE 12.01 y planes de vigilancia).
+- PE 16.03: si la fecha de primer servicio está dentro de los últimos 3 años se marca «Bajo PE 16.03» y el plan de 3 años se genera solo.
+- Inactividad: en **Administración → Maquinistas**, el interruptor **Activo** pide el motivo: baja temporal o traslado fuera de la aplicación (se registra el periodo). Mientras dura, queda fuera de la planificación y de las alertas. Al reactivarlo, las acciones vencidas durante la inactividad quedan justificadas automáticamente (PE 16.03, PE 12.01 y planes de vigilancia).
 
 ### PE 12.01 – Factor Humano
 - Crear: botón **Nuevo Expediente** → maquinista, ID de suceso, fecha del suceso, fecha del primer servicio y descripción.
@@ -68,7 +68,6 @@ Menú lateral: Cuadro de Mando, Maquinistas, Certificaciones, PE 16.03, PE 12.01
 - **Actuaciones y justificaciones**: una acción por maquinista y sondeo. Las marcadas «No computa», con matrícula y vigentes, restan sus asignaciones en los resultados de su base (en pantalla, en el informe PDF del sondeo y en el PDF de auditoría). Para restar hace falta haber subido ese día el resumen por maquinista.
 - **Comparar sondeos**: evolución entre dos fechas de la misma base y tipo de datos. Que un registro desaparezca no significa que se haya leído.
 - **Comunicaciones**: prepara textos para agentes y responsables de base. No envía correos: se registran con **Registrar comunicación** (fecha y canal).
-- **Copias**: importa las copias JSON del tablero antiguo y exporta los datos propios.
 
 ### Auditoría
 - Pestañas **Estado de Cumplimiento** y **Visitas a la Base**.
