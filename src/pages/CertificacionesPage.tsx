@@ -25,6 +25,8 @@ import {
 import { useBaseCertificaciones, type BaseCertificacionDB } from '@/hooks/useBaseCertificaciones';
 import { useGlobalBaseFilter } from '@/hooks/useGlobalBaseFilter';
 import { CertificacionMaquinistasDialog } from '@/components/certificaciones/CertificacionMaquinistasDialog';
+import { ControlCertificaciones } from '@/components/certificaciones/ControlCertificaciones';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function CertificacionesPage() {
   const navigate = useNavigate();
@@ -136,6 +138,15 @@ export default function CertificacionesPage() {
           </Card>
         </div>
 
+        <Tabs defaultValue="control">
+          <TabsList>
+            <TabsTrigger value="control">Control por maquinista</TabsTrigger>
+            <TabsTrigger value="configuracion">Configuración por base</TabsTrigger>
+          </TabsList>
+          <TabsContent value="control" className="pt-4">
+            <ControlCertificaciones bases={bases} certificacionesPorBase={certificacionesPorBase} baseNombre={globalBaseName} onBaseChange={setGlobalBaseName} />
+          </TabsContent>
+          <TabsContent value="configuracion" className="space-y-6 pt-4">
         {/* Filters */}
         <Card>
           <CardContent className="pt-6">
@@ -294,6 +305,9 @@ export default function CertificacionesPage() {
             </div>
           </CardContent>
         </Card>
+
+          </TabsContent>
+        </Tabs>
 
         {selectedCert && (
           <CertificacionMaquinistasDialog
