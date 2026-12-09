@@ -212,7 +212,6 @@ export async function generatePlanVigilanciaMemoriaPDF(planId: string) {
     theme: 'grid',
     head: [['FICHA IDENTIFICATIVA', '']],
     body: [
-      ['Referencia del plan', plan.id.substring(0, 8).toUpperCase()],
       ['Denominación', plan.nombre],
       ['Naturaleza', categoriaLabel],
       ['Base de conducción', plan.base],
