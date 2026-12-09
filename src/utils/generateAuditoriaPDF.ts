@@ -4,6 +4,25 @@ import { format, parseISO, addMonths, differenceInDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { getCumplimientoRGB } from '@/lib/cumplimientoUmbral';
+import { ajusteAgregado, suma4, type Cuatro4 } from '@/lib/docReglamentaria/ajusteSondeo';
+import type { Actuacion, ResumenDesglose } from '@/lib/docReglamentaria/justificaciones';
+
+// Supabase devuelve como máximo 1000 filas por consulta: se pide por páginas.
+async function todasFilas<T>(q: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await q(i, i + 999);
+    if (error || !data) break;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+const porLotes = async <T,>(ids: string[], q: (lote: string[], from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> => {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 100) { const lote = ids.slice(i, i + 100); out.push(...await todasFilas<T>((a, b) => q(lote, a, b))); }
+  return out;
+};
 
 // ── Renfe colors ──
 const MAGENTA: [number, number, number] = [130, 0, 94];
@@ -733,30 +752,39 @@ export async function generateAuditoriaPDF(options: AuditoriaPDFOptions) {
     .in('base_nombre', basesToReport).order('fecha_sondeo', { ascending: false });
   const sondeoList = (sondeos as any[]) || [];
   const sIds = sondeoList.map((s) => s.id);
-  const [{ data: agr }, { data: res }, { data: det }, { data: acts }] = await Promise.all([
-    sIds.length ? supabase.from('doc_registros_agregados').select('sondeo_id, incluidos, leidos').in('sondeo_id', sIds) : Promise.resolve({ data: [] as any[] }),
-    sIds.length ? supabase.from('doc_resumenes_maquinista').select('sondeo_id, asignados, leidos_total').in('sondeo_id', sIds) : Promise.resolve({ data: [] as any[] }),
-    sIds.length ? supabase.from('doc_detalle_agente').select('sondeo_id, estado').in('sondeo_id', sIds).limit(50000) : Promise.resolve({ data: [] as any[] }),
-    supabase.from('doc_actuaciones').select('*').in('base_nombre', basesToReport).order('fecha_actuacion', { ascending: false }),
+  const [agrList, resList, detList, actList] = await Promise.all([
+    porLotes<any>(sIds, (l, a, b) => supabase.from('doc_registros_agregados').select('sondeo_id, incluidos, recibidos, abiertos, leidos').in('sondeo_id', l).range(a, b)),
+    porLotes<any>(sIds, (l, a, b) => supabase.from('doc_resumenes_maquinista').select('sondeo_id, matricula, nombre, asignados, leidos_total, incluidos, recibidos, abiertos, leidos').in('sondeo_id', l).range(a, b)),
+    porLotes<any>(sIds, (l, a, b) => supabase.from('doc_detalle_agente').select('sondeo_id, estado').in('sondeo_id', l).range(a, b)),
+    todasFilas<Actuacion>((a, b) => (supabase.from('doc_actuaciones') as any).select('*').in('base_nombre', basesToReport).order('fecha_actuacion', { ascending: false }).range(a, b)),
   ]);
-  const ratio = (sid: string, modo: string): [number, number] => {
-    if (modo === 'agregado') {
-      const r = ((agr as any[]) || []).filter((x) => x.sondeo_id === sid);
-      return [r.reduce((a, x) => a + (x.leidos || 0), 0), r.reduce((a, x) => a + (x.incluidos || 0), 0)];
+  const agrDe = new Map<string, any[]>(); for (const x of agrList) (agrDe.get(x.sondeo_id) || agrDe.set(x.sondeo_id, []).get(x.sondeo_id)!).push(x);
+  const resDe = new Map<string, any[]>(); for (const x of resList) (resDe.get(x.sondeo_id) || resDe.set(x.sondeo_id, []).get(x.sondeo_id)!).push(x);
+  const detDe = new Map<string, any[]>(); for (const x of detList) (detDe.get(x.sondeo_id) || detDe.set(x.sondeo_id, []).get(x.sondeo_id)!).push(x);
+  /** [leídas, asignaciones, nota «No computa»]. Mismo cálculo que la pantalla de consulta de sondeos. */
+  const ratio = (s: any): [number, number, string] => {
+    if (s.modo === 'agregado') {
+      const r = agrDe.get(s.id) || [];
+      const orig = r.reduce<Cuatro4>((t, x) => [t[0] + (x.incluidos || 0), t[1] + (x.recibidos || 0), t[2] + (x.abiertos || 0), t[3] + (x.leidos || 0)], [0, 0, 0, 0]);
+      const resumen = sondeoList.find((o) => o.modo === 'resumen_maquinista' && o.base_nombre === s.base_nombre && o.fecha_sondeo === s.fecha_sondeo);
+      const desglose: ResumenDesglose[] | null = resumen ? (resDe.get(resumen.id) || []).map((x) => ({ ...x, base: s.base_nombre })) : null;
+      const aj = ajusteAgregado(orig, desglose, actList, s.fecha_sondeo, [s.base_nombre]);
+      const ex = aj.ajuste?.excluidos.length || 0;
+      const notaNC = ex ? `-${aj.ajuste!.asignacionesRestadas} (${ex} maq.)` : aj.justificadosSinResumen.length ? 'Sin resumen: no se resta' : '-';
+      return [aj.final[3], suma4(aj.final), notaNC];
     }
-    if (modo === 'resumen_maquinista') {
-      const r = ((res as any[]) || []).filter((x) => x.sondeo_id === sid);
-      return [r.reduce((a, x) => a + (x.leidos_total || 0), 0), r.reduce((a, x) => a + (x.asignados || 0), 0)];
+    if (s.modo === 'resumen_maquinista') {
+      const r = resDe.get(s.id) || [];
+      return [r.reduce((a, x) => a + (x.leidos_total || 0), 0), r.reduce((a, x) => a + (x.asignados || 0), 0), '-'];
     }
-    const r = ((det as any[]) || []).filter((x) => x.sondeo_id === sid);
-    return [r.filter((x) => x.estado === 'leido').length, r.length];
+    const r = detDe.get(s.id) || [];
+    return [r.filter((x) => x.estado === 'leido').length, r.length, '-'];
   };
   const modoLabel: Record<string, string> = { agregado: 'Seguimiento docs', resumen_maquinista: 'Resumen maquinistas', detalle_agente: 'Detalle por agente' };
 
   doc.addPage();
   addPageHeader(doc, 'Informe de Auditoría SGS');
   y = sectionTitle(doc, '6. DOCUMENTACIÓN REGLAMENTARIA — SONDEOS Y CONTROL DOCUMENTAL', PAGE_HEADER_H + 8);
-  const actList = (acts as any[]) || [];
   if (sondeoList.length === 0 && actList.length === 0) y = emptyNote(doc, 'Sin sondeos ni actuaciones de control documental registrados.', y);
   for (const baseNombre of basesToReport) {
     const sb = sondeoList.filter((s) => s.base_nombre === baseNombre);
@@ -768,11 +796,11 @@ export async function generateAuditoriaPDF(options: AuditoriaPDFOptions) {
       autoTable(doc, {
         ...tableStyle,
         startY: y,
-        head: [['Fecha sondeo', 'Tipo de datos', 'Asignaciones', 'Leídas', 'Pendientes', '% lectura', 'Archivo']],
+        head: [['Fecha sondeo', 'Tipo de datos', 'Asignaciones', 'Leídas', 'Pendientes', '% lectura', 'No computa', 'Archivo']],
         body: sb.map((s) => {
-          const [l, t] = ratio(s.id, s.modo);
+          const [l, t, nc] = ratio(s);
           return [fmt(s.fecha_sondeo), modoLabel[s.modo] || s.modo, t ? String(t) : 'Sin datos', t ? String(l) : '-',
-            t ? String(t - l) : '-', t ? `${((l / t) * 100).toFixed(1)}%` : 'Sin datos', s.nombre_archivo || '-'];
+            t ? String(t - l) : '-', t ? `${((l / t) * 100).toFixed(1)}%` : 'Sin datos', nc, s.nombre_archivo || '-'];
         }),
       });
       y = tableEndY(doc, y) + 5;

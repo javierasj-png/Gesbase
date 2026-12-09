@@ -7,6 +7,8 @@ import {
   type DocFila, type Indicadores,
 } from '@/lib/docReglamentaria/resumen';
 import { evolucion, ratioDocumento } from '@/lib/docReglamentaria/comparar';
+import { justificacionPara, type Actuacion, type ResumenDesglose } from '@/lib/docReglamentaria/justificaciones';
+import { ajusteAgregado, suma4, type AjusteSondeo, type Cuatro4 } from '@/lib/docReglamentaria/ajusteSondeo';
 
 const MAGENTA: [number, number, number] = [130, 0, 94];
 const LILA: [number, number, number] = [200, 160, 190];
@@ -90,6 +92,24 @@ export async function generateSondeoPDF(opts: { sondeos: Sondeo[]; base: string;
   const datos = new Map<ModoSondeo, { docs: DocFila[]; ind: Indicadores | null }>();
   for (const m of modosDia) datos.set(m, await datosModo(delDia.filter(s => s.modo === m), m));
 
+  // Actuaciones «No computa»: mismo ajuste que se ve en pantalla
+  const acts = await todas<Actuacion>((a, b) => (supabase.from('doc_actuaciones' as never) as any).select('*').in('base_nombre', bases).range(a, b));
+  const resumenSondeos = delDia.filter(s => s.modo === 'resumen_maquinista');
+  let resDesglose: ResumenDesglose[] | null = null;
+  if (resumenSondeos.length) {
+    const baseDe = new Map(resumenSondeos.map(s => [s.id, s.base_nombre]));
+    const r = await todas<any>((a, b) => supabase.from('doc_resumenes_maquinista').select('sondeo_id,matricula,nombre,incluidos,recibidos,abiertos,leidos').in('sondeo_id', resumenSondeos.map(s => s.id)).range(a, b));
+    resDesglose = r.map(x => ({ ...x, base: baseDe.get(x.sondeo_id) || '' }));
+  }
+  let ajusteAgr: AjusteSondeo | null = null;
+  const docsAgr = datos.get('agregado')?.docs ?? [];
+  if (docsAgr.length) {
+    const orig = docsAgr.reduce<Cuatro4>((t, r) => [t[0] + r.incluidos, t[1] + r.recibidos, t[2] + r.abiertos, t[3] + r.leidos], [0, 0, 0, 0]);
+    ajusteAgr = ajusteAgregado(orig, resDesglose, acts, fecha, bases);
+    const f = ajusteAgr.final; const total = suma4(f);
+    if (ajusteAgr.ajuste?.excluidos.length) datos.get('agregado')!.ind = { asignaciones: total, lecturas: f[3], pendientes: total - f[3], porcentaje: total ? f[3] / total : null };
+  }
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = doc.internal.pageSize.getWidth();
   let y = 0;
@@ -132,11 +152,30 @@ export async function generateSondeoPDF(opts: { sondeos: Sondeo[]; base: string;
   };
   const nota = (t: string) => { doc.setFont('helvetica', 'italic'); doc.setFontSize(7); doc.setTextColor(...GRIS); const l: string[] = doc.splitTextToSize(t, W - 2 * M); l.forEach((linea, i) => doc.text(linea, M, y + i * 3, { align: 'left', charSpace: 0 })); y += l.length * 3 + 2; };
 
+  // «No computa»: qué se ha restado de los resultados, igual que en pantalla
+  const aj = principal === 'agregado' ? ajusteAgr : null;
+  if (aj && (aj.ajuste?.excluidos.length || aj.ajuste?.sinDesglose.length || aj.justificadosSinResumen.length)) {
+    titulo('Justificaciones «No computa»');
+    if (aj.ajuste?.excluidos.length) {
+      nota(`Los resultados restan ${fmt(aj.ajuste.asignacionesRestadas)} asignaciones de ${aj.ajuste.excluidos.length} maquinista(s) con justificación vigente en este sondeo. Sin ajuste: ${pct(suma4(aj.original) ? aj.original[3] / suma4(aj.original) : null)} (${fmt(aj.original[3])} de ${fmt(suma4(aj.original))}).`);
+      autoTable(doc, {
+        startY: y, margin: { left: M, right: M },
+        head: [['Matrícula', 'Nombre', ...(bases.length > 1 ? ['Base'] : []), 'Situación', 'Asignaciones', 'Leídas', 'Revisión hasta']],
+        body: aj.ajuste.excluidos.map(e => [e.matricula, e.nombre || '—', ...(bases.length > 1 ? [e.base] : []), e.nota.estado, fmt(e.n[0] + e.n[1] + e.n[2] + e.n[3]), fmt(e.n[3]), e.nota.vigencia_hasta ? fechaEs(e.nota.vigencia_hasta) : '—']),
+        styles: { fontSize: 7, cellPadding: 1.2 }, headStyles: { fillColor: MAGENTA, fontSize: 7 },
+      });
+      y = (doc as any).lastAutoTable.finalY + 4;
+    }
+    if (aj.ajuste?.sinDesglose.length) nota(`No se restan ${aj.ajuste.sinDesglose.length} justificado(s) (${aj.ajuste.sinDesglose.map(x => x.matricula).join(', ')}): su resumen no trae el desglose por estado.`);
+    if (aj.justificadosSinResumen.length) nota(`Hay ${aj.justificadosSinResumen.length} justificación(es) «No computa» vigentes, pero no hay resumen por maquinista de esta fecha: no se resta nada.`);
+    y += 2;
+  }
+
   // Distribución y estados, por cada tipo con recuento por documento cargado ese día
   const modosConDocs = modosDia.filter(m => (datos.get(m)?.docs.length ?? 0) > 0);
   for (const m of modosConDocs) {
     const docs = datos.get(m)!.docs;
-    const t = docs.reduce((s, r) => [s[0] + r.incluidos, s[1] + r.recibidos, s[2] + r.abiertos, s[3] + r.leidos], [0, 0, 0, 0]);
+    const t = m === 'agregado' && ajusteAgr ? ajusteAgr.final : docs.reduce((s, r) => [s[0] + r.incluidos, s[1] + r.recibidos, s[2] + r.abiertos, s[3] + r.leidos], [0, 0, 0, 0]);
     const tot = t[0] + t[1] + t[2] + t[3];
     const half = (W - 2 * M - 6) / 2;
     titulo(modosConDocs.length > 1 ? `Avance de la distribución · ${MODO_LABEL[m]}` : 'Avance de la distribución'); const y0 = y;
@@ -179,7 +218,9 @@ export async function generateSondeoPDF(opts: { sondeos: Sondeo[]; base: string;
   titulo('Maquinistas con menor lectura');
   if (!lect.length) nota('Este sondeo no incluye datos por maquinista (solo agregados por documento), así que no se puede saber qué maquinistas tienen menor lectura.');
   else {
-    const bajos = lect.filter(x => x.asignados > 0 && x.leidos / x.asignados < UMBRAL)
+    const justificados = lect.filter(x => justificacionPara(acts, x.matricula, fecha, x.base));
+    const computan = lect.filter(x => !justificados.includes(x));
+    const bajos = computan.filter(x => x.asignados > 0 && x.leidos / x.asignados < UMBRAL)
       .sort((a, b) => a.leidos / a.asignados - b.leidos / b.asignados || (b.asignados - b.leidos) - (a.asignados - a.leidos));
     const reinc = { total: 0, mejora: 0, empeora: 0 };
     const body = bajos.map(x => {
@@ -190,7 +231,7 @@ export async function generateSondeoPDF(opts: { sondeos: Sondeo[]; base: string;
       if (esReinc) { reinc.total++; if (tend === 'Mejora') reinc.mejora++; if (tend === 'Empeora') reinc.empeora++; }
       return [x.matricula, x.nombre || '—', ...(bases.length > 1 ? [x.base] : []), fmt(x.asignados - x.leidos), pct(p), pct(pa), pp(pa, p), esReinc ? 'Sí' : pa === null ? 'Sin dato anterior' : 'No', tend];
     });
-    nota(`Maquinistas por debajo del ${UMBRAL * 100} % de lectura: ${bajos.length} de ${lect.length}. Reincidente = también estaba por debajo del ${UMBRAL * 100} % en el sondeo anterior de su base${fechasPrev.length ? ` (${fechasPrev.join(' · ')})` : ' (no hay sondeo anterior con datos por maquinista)'}. Reincidentes: ${reinc.total} · mejoran ${reinc.mejora} · empeoran ${reinc.empeora}.`);
+    nota(`Maquinistas por debajo del ${UMBRAL * 100} % de lectura: ${bajos.length} de ${computan.length}${justificados.length ? ` (no se incluyen ${justificados.length} con justificación «No computa» vigente)` : ''}. Reincidente = también estaba por debajo del ${UMBRAL * 100} % en el sondeo anterior de su base${fechasPrev.length ? ` (${fechasPrev.join(' · ')})` : ' (no hay sondeo anterior con datos por maquinista)'}. Reincidentes: ${reinc.total} · mejoran ${reinc.mejora} · empeoran ${reinc.empeora}.`);
     if (bajos.length) {
       autoTable(doc, {
         startY: y, margin: { left: M, right: M },
