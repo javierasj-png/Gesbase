@@ -30,3 +30,21 @@ export function ajusteAgregado(original: Cuatro4, resumenes: ResumenDesglose[] |
 }
 
 export const suma4 = (n: Cuatro4) => n[0] + n[1] + n[2] + n[3];
+
+export interface FilaIndividual { matricula: string; base: string; asignados: number; leidos: number }
+export interface AjusteIndividual { asignaciones: number; lecturas: number; restadas: number; excluidos: string[] }
+
+/**
+ * Para los datos por maquinista (resumen o detalle): quita a los maquinistas con
+ * justificación «No computa» vigente en ese sondeo. Aquí no hace falta desglose:
+ * cada fila ya dice a quién pertenece.
+ */
+export function ajusteIndividual(filas: FilaIndividual[], acts: Actuacion[], fecha: string): AjusteIndividual {
+  const excluidos = new Set<string>();
+  let asignaciones = 0, lecturas = 0, restadas = 0;
+  for (const f of filas) {
+    if (justificacionPara(acts, f.matricula, fecha, f.base)) { excluidos.add(f.matricula.trim()); restadas += f.asignados; continue; }
+    asignaciones += f.asignados; lecturas += f.leidos;
+  }
+  return { asignaciones, lecturas, restadas, excluidos: [...excluidos] };
+}

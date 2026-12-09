@@ -4,7 +4,7 @@ import { format, parseISO, addMonths, differenceInDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { getCumplimientoRGB } from '@/lib/cumplimientoUmbral';
-import { ajusteAgregado, suma4, type Cuatro4 } from '@/lib/docReglamentaria/ajusteSondeo';
+import { ajusteAgregado, ajusteIndividual, suma4, type Cuatro4 } from '@/lib/docReglamentaria/ajusteSondeo';
 import type { Actuacion, ResumenDesglose } from '@/lib/docReglamentaria/justificaciones';
 
 // Supabase devuelve como máximo 1000 filas por consulta: se pide por páginas.
@@ -755,7 +755,7 @@ export async function generateAuditoriaPDF(options: AuditoriaPDFOptions) {
   const [agrList, resList, detList, actList] = await Promise.all([
     porLotes<any>(sIds, (l, a, b) => supabase.from('doc_registros_agregados').select('sondeo_id, incluidos, recibidos, abiertos, leidos').in('sondeo_id', l).range(a, b)),
     porLotes<any>(sIds, (l, a, b) => supabase.from('doc_resumenes_maquinista').select('sondeo_id, matricula, nombre, asignados, leidos_total, incluidos, recibidos, abiertos, leidos').in('sondeo_id', l).range(a, b)),
-    porLotes<any>(sIds, (l, a, b) => supabase.from('doc_detalle_agente').select('sondeo_id, estado').in('sondeo_id', l).range(a, b)),
+    porLotes<any>(sIds, (l, a, b) => supabase.from('doc_detalle_agente').select('sondeo_id, matricula, estado').in('sondeo_id', l).range(a, b)),
     todasFilas<Actuacion>((a, b) => (supabase.from('doc_actuaciones') as any).select('*').in('base_nombre', basesToReport).order('fecha_actuacion', { ascending: false }).range(a, b)),
   ]);
   const agrDe = new Map<string, any[]>(); for (const x of agrList) (agrDe.get(x.sondeo_id) || agrDe.set(x.sondeo_id, []).get(x.sondeo_id)!).push(x);
@@ -773,12 +773,12 @@ export async function generateAuditoriaPDF(options: AuditoriaPDFOptions) {
       const notaNC = ex ? `-${aj.ajuste!.asignacionesRestadas} (${ex} maq.)` : aj.justificadosSinResumen.length ? 'Sin resumen: no se resta' : '-';
       return [aj.final[3], suma4(aj.final), notaNC];
     }
-    if (s.modo === 'resumen_maquinista') {
-      const r = resDe.get(s.id) || [];
-      return [r.reduce((a, x) => a + (x.leidos_total || 0), 0), r.reduce((a, x) => a + (x.asignados || 0), 0), '-'];
-    }
-    const r = detDe.get(s.id) || [];
-    return [r.filter((x) => x.estado === 'leido').length, r.length, '-'];
+    // Datos por maquinista: se quitan los justificados vigentes, igual que en la pantalla
+    const filas = s.modo === 'resumen_maquinista'
+      ? (resDe.get(s.id) || []).map((x) => ({ matricula: x.matricula, base: s.base_nombre, asignados: x.asignados || 0, leidos: x.leidos_total || 0 }))
+      : (detDe.get(s.id) || []).map((x) => ({ matricula: x.matricula, base: s.base_nombre, asignados: 1, leidos: x.estado === 'leido' ? 1 : 0 }));
+    const aj = ajusteIndividual(filas, actList, s.fecha_sondeo);
+    return [aj.lecturas, aj.asignaciones, aj.excluidos.length ? `-${aj.restadas} (${aj.excluidos.length} maq.)` : '-'];
   };
   const modoLabel: Record<string, string> = { agregado: 'Seguimiento docs', resumen_maquinista: 'Resumen maquinistas', detalle_agente: 'Detalle por agente' };
 

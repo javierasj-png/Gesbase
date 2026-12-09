@@ -70,7 +70,19 @@ describe('informes PDF con «No computa»', () => {
     const { generateAuditoriaPDF } = await import('@/utils/generateAuditoriaPDF');
     await generateAuditoriaPDF({ bases: ['Olabeaga'], baseFilter: 'Olabeaga' });
     const todo = textos.join('\n');
-    expect(todo).toContain('100.0%');
-    expect(todo).toContain('-20 (1 maq.)');
+    // Las dos filas del mismo día (seguimiento de documentos y resumen por maquinista) restan al justificado
+    expect(todo.match(/100\.0%/g)?.length).toBe(2);
+    expect(todo.match(/-20 \(1 maq\.\)/g)?.length).toBe(2);
+  });
+});
+
+describe('ajusteIndividual', () => {
+  it('quita al justificado vigente y deja al resto', async () => {
+    const { ajusteIndividual } = await import('@/lib/docReglamentaria/ajusteSondeo');
+    const r = ajusteIndividual([
+      { matricula: '01', base: 'Olabeaga', asignados: 20, leidos: 0 },
+      { matricula: '02', base: 'Olabeaga', asignados: 80, leidos: 72 },
+    ], db.doc_actuaciones as any, F);
+    expect(r).toEqual({ asignaciones: 80, lecturas: 72, restadas: 20, excluidos: ['01'] });
   });
 });

@@ -8,7 +8,7 @@ import {
 } from '@/lib/docReglamentaria/resumen';
 import { evolucion, ratioDocumento } from '@/lib/docReglamentaria/comparar';
 import { justificacionPara, type Actuacion, type ResumenDesglose } from '@/lib/docReglamentaria/justificaciones';
-import { ajusteAgregado, suma4, type AjusteSondeo, type Cuatro4 } from '@/lib/docReglamentaria/ajusteSondeo';
+import { ajusteAgregado, ajusteIndividual, suma4, type AjusteSondeo, type Cuatro4 } from '@/lib/docReglamentaria/ajusteSondeo';
 
 const MAGENTA: [number, number, number] = [130, 0, 94];
 const LILA: [number, number, number] = [200, 160, 190];
@@ -127,6 +127,13 @@ export async function generateSondeoPDF(opts: { sondeos: Sondeo[]; base: string;
 
   // KPIs del tipo principal (agregado si existe; si no, el primero cargado)
   const principal = modosDia.includes('agregado') ? 'agregado' : modosDia[0];
+  // Sin seguimiento de documentos: se quitan los justificados de los datos por maquinista
+  let ajInd: ReturnType<typeof ajusteIndividual> | null = null;
+  if (principal && principal !== 'agregado') {
+    const filas = (await Promise.all(delDia.filter(s => s.modo === principal).map(lecturaMaquinistas))).flat();
+    ajInd = ajusteIndividual(filas, acts, fecha);
+    if (ajInd.excluidos.length) datos.get(principal)!.ind = { asignaciones: ajInd.asignaciones, lecturas: ajInd.lecturas, pendientes: ajInd.asignaciones - ajInd.lecturas, porcentaje: ajInd.asignaciones ? ajInd.lecturas / ajInd.asignaciones : null };
+  }
   const ind = principal ? datos.get(principal)?.ind ?? null : null;
   const docsPrincipal = modosDia.map(m => datos.get(m)?.docs ?? []).find(d => d.length) ?? [];
   const kw = (W - 2 * M - 9) / 4;
@@ -168,6 +175,11 @@ export async function generateSondeoPDF(opts: { sondeos: Sondeo[]; base: string;
     }
     if (aj.ajuste?.sinDesglose.length) nota(`No se restan ${aj.ajuste.sinDesglose.length} justificado(s) (${aj.ajuste.sinDesglose.map(x => x.matricula).join(', ')}): su resumen no trae el desglose por estado.`);
     if (aj.justificadosSinResumen.length) nota(`Hay ${aj.justificadosSinResumen.length} justificación(es) «No computa» vigentes, pero no hay resumen por maquinista de esta fecha: no se resta nada.`);
+    y += 2;
+  }
+  if (ajInd?.excluidos.length) {
+    titulo('Justificaciones «No computa»');
+    nota(`Los resultados restan ${fmt(ajInd.restadas)} asignaciones de ${ajInd.excluidos.length} maquinista(s) con justificación vigente en este sondeo: ${ajInd.excluidos.join(', ')}.`);
     y += 2;
   }
 

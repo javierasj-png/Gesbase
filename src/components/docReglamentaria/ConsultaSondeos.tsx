@@ -19,6 +19,7 @@ import { ActuacionesPanel } from './ActuacionesPanel';
 import { useTableSort } from '@/hooks/useTableSort';
 import { SortableTableHead } from '@/components/ui/sortable-table-head';
 import { ajustar, justificacionPara, type Actuacion, type ResumenDesglose } from '@/lib/docReglamentaria/justificaciones';
+import { ajusteIndividual, type FilaIndividual } from '@/lib/docReglamentaria/ajusteSondeo';
 
 interface Sondeo { id: string; fecha_sondeo: string; base_nombre: string; modo: ModoSondeo }
 const fmt = (n: number) => new Intl.NumberFormat('es-ES').format(n);
@@ -48,6 +49,8 @@ export function ConsultaSondeos({ recarga }: { recarga: number }) {
   const [loading, setLoading] = useState(true);
   const [docs, setDocs] = useState<DocFila[]>([]);
   const [ind, setInd] = useState<Indicadores | null>(null);
+  // Filas por maquinista (resumen o detalle) para quitar a los justificados «No computa»
+  const [filasInd, setFilasInd] = useState<FilaIndividual[] | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -67,22 +70,25 @@ export function ConsultaSondeos({ recarga }: { recarga: number }) {
 
   useEffect(() => {
     const ids = delDia.filter(s => s.modo === modo).map(s => s.id);
-    if (!ids.length) { setDocs([]); setInd(null); return; }
+    if (!ids.length) { setDocs([]); setInd(null); setFilasInd(null); return; }
+    const baseDe = new Map(delDia.map(s => [s.id, s.base_nombre]));
     let cancel = false;
     (async () => {
       setLoading(true);
-      let d: DocFila[] = []; let i: Indicadores | null = null;
+      let d: DocFila[] = []; let i: Indicadores | null = null; let fi: FilaIndividual[] | null = null;
       if (modo === 'agregado') {
         const rows = await todas<DocFila>((a, b) => supabase.from('doc_registros_agregados').select('referencia,titulo,incluidos,recibidos,abiertos,leidos').in('sondeo_id', ids).range(a, b));
         d = agruparPorDocumento(rows); i = indicadoresDesdeDocs(rows);
       } else if (modo === 'detalle_agente') {
-        const rows = await todas<{ referencia: string; titulo: string | null; estado: string }>((a, b) => supabase.from('doc_detalle_agente').select('referencia,titulo,estado').in('sondeo_id', ids).range(a, b));
+        const rows = await todas<{ sondeo_id: string; matricula: string; referencia: string; titulo: string | null; estado: string }>((a, b) => supabase.from('doc_detalle_agente').select('sondeo_id,matricula,referencia,titulo,estado').in('sondeo_id', ids).range(a, b));
         d = docsDesdeDetalle(rows); i = indicadoresDesdeDocs(d);
+        fi = rows.map(x => ({ matricula: x.matricula, base: baseDe.get(x.sondeo_id) || '', asignados: 1, leidos: x.estado === 'leido' ? 1 : 0 }));
       } else {
-        const rows = await todas<{ asignados: number; leidos_total: number }>((a, b) => supabase.from('doc_resumenes_maquinista').select('asignados,leidos_total').in('sondeo_id', ids).range(a, b));
+        const rows = await todas<{ sondeo_id: string; matricula: string; asignados: number; leidos_total: number }>((a, b) => supabase.from('doc_resumenes_maquinista').select('sondeo_id,matricula,asignados,leidos_total').in('sondeo_id', ids).range(a, b));
         i = indicadoresDesdeResumenes(rows);
+        fi = rows.map(x => ({ matricula: x.matricula, base: baseDe.get(x.sondeo_id) || '', asignados: x.asignados, leidos: x.leidos_total }));
       }
-      if (!cancel) { setDocs(d); setInd(i); setLoading(false); }
+      if (!cancel) { setDocs(d); setInd(i); setFilasInd(fi); setLoading(false); }
     })();
     return () => { cancel = true; };
   }, [delDia, modo]);
@@ -120,10 +126,15 @@ export function ConsultaSondeos({ recarga }: { recarga: number }) {
 
   // En pantalla solo se muestran los resultados tras restar «No computa»
   const ajusteAplicado = !!ajuste && ajuste.excluidos.length > 0;
+  // Datos por maquinista: se quitan directamente los justificados (sin búsqueda de documento)
+  const ajInd = modo !== 'agregado' && !q && filasInd ? ajusteIndividual(filasInd, acts, fecha) : null;
   const indFinal: Indicadores | null = ajusteAplicado && ajuste ? (() => {
     const total = ajuste.n[0] + ajuste.n[1] + ajuste.n[2] + ajuste.n[3];
     return { asignaciones: total, lecturas: ajuste.n[3], pendientes: total - ajuste.n[3], porcentaje: total ? ajuste.n[3] / total : null };
-  })() : indVisible;
+  })() : ajInd && ajInd.excluidos.length ? {
+    asignaciones: ajInd.asignaciones, lecturas: ajInd.lecturas, pendientes: ajInd.asignaciones - ajInd.lecturas,
+    porcentaje: ajInd.asignaciones ? ajInd.lecturas / ajInd.asignaciones : null,
+  } : indVisible;
 
 
   if (!loading && !sondeos.length) {
@@ -189,6 +200,9 @@ export function ConsultaSondeos({ recarga }: { recarga: number }) {
                   </>}
                   {ajuste.sinDesglose.length > 0 && <p className="text-xs text-destructive">No se restan {ajuste.sinDesglose.length} justificado(s) ({ajuste.sinDesglose.map(s => s.matricula).join(', ')}): su resumen no trae el desglose por estado y no se pueden atribuir sus asignaciones con fiabilidad.</p>}
                 </div>
+            )}
+            {ajInd && ajInd.excluidos.length > 0 && (
+              <p className="text-xs text-muted-foreground">«No computa»: se restan {fmt(ajInd.restadas)} asignaciones de {ajInd.excluidos.length} maquinista(s) justificado(s) vigentes en este sondeo ({ajInd.excluidos.join(', ')}).</p>
             )}
             {justificadosSinResumen.length > 0 && <p className="text-xs text-destructive">Hay {justificadosSinResumen.length} justificación(es) «No computa» vigentes, pero no hay resumen por maquinista de esta fecha y base. Sin él no se sabe cuántas asignaciones les corresponden, así que no se resta nada.</p>}
             {modo === 'agregado' && q && <p className="text-xs text-muted-foreground">Con búsqueda de documento se muestran todas las asignaciones, sin ajuste «No computa».</p>}
