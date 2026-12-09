@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { MessageCircle, X, Send, Loader2, Bot, Paperclip, FileText } from 'lucide-react';
+import { MessageCircle, X, Send, Loader2, Bot, Paperclip, FileText, ThumbsDown, Check } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
 import { supabase } from '@/integrations/supabase/client';
-import { registrarPreguntaSinRespuesta } from '@/hooks/useChatbotConocimiento';
+import { registrarPreguntaSinRespuesta, registrarRespuestaNoUtil } from '@/hooks/useChatbotConocimiento';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
@@ -99,6 +100,22 @@ export function ChatBubble() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { pathname } = useLocation();
+  // Valoración de respuestas: índice del mensaje → estado
+  const [valoracion, setValoracion] = useState<Record<number, 'abierta' | 'enviada'>>({});
+  const [comentario, setComentario] = useState('');
+
+  const enviarNoUtil = async (i: number) => {
+    const respuesta = messages[i]?.content ?? '';
+    const pregunta = [...messages.slice(0, i)].reverse().find(m => m.role === 'user')?.content ?? '';
+    setValoracion(v => ({ ...v, [i]: 'enviada' }));
+    try {
+      await registrarRespuestaNoUtil(pregunta, respuesta, comentario.trim(), pathname);
+    } catch (e) {
+      console.error('No se pudo registrar la valoración', e);
+    }
+    setComentario('');
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -142,7 +159,7 @@ export function ChatBubble() {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${session.access_token}`,
       },
-      body: JSON.stringify({ messages: allMessages }),
+      body: JSON.stringify({ messages: allMessages, pagina: window.location.pathname }),
     });
 
     if (!resp.ok) {
@@ -345,9 +362,38 @@ export function ChatBubble() {
                   )}
                 >
                   {msg.role === 'assistant' ? (
+                    <>
                     <div className="prose prose-sm dark:prose-invert max-w-none [&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
                       <ReactMarkdown>{msg.content}</ReactMarkdown>
                     </div>
+                    {!msg.content.startsWith('⚠️') && !(isLoading && i === messages.length - 1) && i > 0 && (
+                      valoracion[i] === 'enviada' ? (
+                        <p className="mt-2 text-[11px] text-muted-foreground flex items-center gap-1"><Check className="w-3 h-3" />Gracias. Se revisará para mejorar la respuesta.</p>
+                      ) : valoracion[i] === 'abierta' ? (
+                        <div className="mt-2 space-y-1.5">
+                          <textarea
+                            value={comentario}
+                            onChange={e => setComentario(e.target.value)}
+                            maxLength={1000}
+                            rows={2}
+                            placeholder="¿Qué buscabas o qué está mal? (opcional)"
+                            className="w-full text-xs rounded-md border bg-background px-2 py-1"
+                          />
+                          <div className="flex gap-1.5 justify-end">
+                            <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setValoracion(v => { const n = { ...v }; delete n[i]; return n; })}>Cancelar</Button>
+                            <Button size="sm" className="h-6 text-xs" onClick={() => enviarNoUtil(i)}>Enviar</Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => { setComentario(''); setValoracion(v => ({ ...v, [i]: 'abierta' })); }}
+                          className="mt-1.5 text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1"
+                        >
+                          <ThumbsDown className="w-3 h-3" />No me ha servido
+                        </button>
+                      )
+                    )}
+                    </>
                   ) : (
                     <div className="whitespace-pre-wrap">
                       <ReactMarkdown>{msg.content}</ReactMarkdown>

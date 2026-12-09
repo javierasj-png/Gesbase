@@ -33,6 +33,7 @@ import {
   useChatbotConocimiento,
   CATEGORIAS_CONOCIMIENTO,
   type ConocimientoItem,
+  PREFIJO_NO_UTIL,
 } from '@/hooks/useChatbotConocimiento';
 import { format, parseISO } from 'date-fns';
 
@@ -66,7 +67,18 @@ export default function ConocimientoPage() {
 
   if (!canAccessConocimiento(user?.email)) return <Navigate to="/dashboard" replace />;
 
-  const pendientes = preguntas.filter((p) => p.estado === 'pendiente');
+  // Las preguntas repetidas se agrupan: primero las que más se repiten
+  const normPregunta = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const gruposPendientes = (() => {
+    const m = new Map<string, typeof preguntas>();
+    for (const p of preguntas.filter((x) => x.estado === 'pendiente')) {
+      const k = normPregunta(p.pregunta);
+      m.set(k, [...(m.get(k) || []), p]);
+    }
+    return [...m.values()].sort((a, b) => b.length - a.length);
+  })();
+  const pendientes = gruposPendientes.map((g) => g[0]);
+  const repetidas = (id: string) => gruposPendientes.find((g) => g[0].id === id) || [];
   const resueltas = preguntas.filter((p) => p.estado === 'respondida');
 
   const filtrados = useMemo(() => {
@@ -114,6 +126,8 @@ export default function ConocimientoPage() {
     if (!texto) return;
     try {
       await responderPregunta(id, texto);
+      // Las repeticiones de la misma pregunta quedan cerradas con la misma respuesta
+      for (const otra of repetidas(id).slice(1)) await descartarPregunta(otra.id);
       setRespuestas((prev) => ({ ...prev, [id]: '' }));
       toast({ title: 'Respuesta guardada', description: 'El asistente la usará a partir de ahora.' });
     } catch (e: any) {
@@ -211,7 +225,7 @@ export default function ConocimientoPage() {
           <TabsContent value="pendientes" className="space-y-3 pt-4">
             {pendientes.length === 0 ? (
               <p className="text-sm text-muted-foreground py-8 text-center">
-                No hay preguntas pendientes. Cuando el asistente no sepa responder algo, aparecerá aquí.
+                No hay preguntas pendientes. Aquí aparecen las preguntas que el asistente no supo responder y las respuestas que un usuario marcó como «No me ha servido».
               </p>
             ) : (
               pendientes.map((p) => (
@@ -221,11 +235,21 @@ export default function ConocimientoPage() {
                       <HelpCircle className="w-4 h-4 mt-0.5 text-primary shrink-0" />
                       {p.pregunta}
                     </CardTitle>
-                    <CardDescription>
+                    <CardDescription className="flex flex-wrap items-center gap-2">
                       {format(parseISO(p.created_at), "dd/MM/yyyy HH:mm")}
+                      {p.respuesta_ia?.startsWith(PREFIJO_NO_UTIL)
+                        ? <Badge variant="destructive">No le sirvió al usuario</Badge>
+                        : <Badge variant="secondary">El asistente no supo responder</Badge>}
+                      {repetidas(p.id).length > 1 && <Badge variant="outline">Preguntada {repetidas(p.id).length} veces</Badge>}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-2">
+                    {p.respuesta_ia && (
+                      <details className="text-xs rounded-md border bg-muted/40 p-2">
+                        <summary className="cursor-pointer text-muted-foreground">Ver lo que respondió el asistente</summary>
+                        <p className="whitespace-pre-wrap mt-2">{p.respuesta_ia.replace(PREFIJO_NO_UTIL, '').trim()}</p>
+                      </details>
+                    )}
                     <Textarea
                       rows={3}
                       placeholder="Escribe la respuesta correcta para que el asistente la aprenda..."

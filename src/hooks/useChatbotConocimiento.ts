@@ -160,3 +160,20 @@ export async function registrarPreguntaSinRespuesta(pregunta: string, respuestaI
     created_by: user?.id ?? null,
   } as any);
 }
+
+/** Prefijo con el que se guardan las respuestas que un usuario marcó como no útiles. */
+export const PREFIJO_NO_UTIL = '[No le sirvió al usuario]';
+
+/**
+ * Registra una respuesta que el usuario marcó como «No me ha servido».
+ * Queda pendiente en Conocimiento IA; al responderla, el asistente la aprende.
+ */
+export async function registrarRespuestaNoUtil(pregunta: string, respuestaIa: string, comentario: string, pantalla: string) {
+  const { data: { user } } = await supabase.auth.getUser();
+  const extra = [comentario && `Comentario del usuario: ${comentario}`, pantalla && `Pantalla: ${pantalla}`].filter(Boolean).join('\n');
+  await supabase.from('chatbot_preguntas' as any).insert({
+    pregunta: pregunta.slice(0, 2000),
+    respuesta_ia: `${PREFIJO_NO_UTIL}\n${extra ? extra + '\n\n' : ''}${respuestaIa}`.slice(0, 4000),
+    created_by: user?.id ?? null,
+  } as any);
+}
