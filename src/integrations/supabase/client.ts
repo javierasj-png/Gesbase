@@ -6,11 +6,44 @@ import { brokeredPreviewStorage } from './previewAuthStorage';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
+const PROJECT_ID = import.meta.env.VITE_SUPABASE_PROJECT_ID as string | undefined;
+// Dirección de respaldo: la de siempre (*.supabase.co). Algunas redes corporativas bloquean *.lovable.cloud
+const URL_RESPALDO = PROJECT_ID ? `https://${PROJECT_ID}.supabase.co` : SUPABASE_URL;
+const CLAVE_BASE = 'gesbase-api-base';
+let baseActiva: string = SUPABASE_URL;
+try {
+  const guardada = sessionStorage.getItem(CLAVE_BASE);
+  if (guardada === URL_RESPALDO) baseActiva = guardada;
+} catch { /* sin sessionStorage */ }
+
+/** Dirección del servidor que está funcionando en este navegador */
+export const apiBase = () => baseActiva;
+
+// Si la dirección principal no responde (error de red), repite la llamada contra la de respaldo
+const fetchConRespaldo: typeof fetch = async (input, init) => {
+  if (typeof input !== 'string' && !(input instanceof URL)) return fetch(input, init);
+  const url = typeof input === 'string' ? input : input.href;
+  if (!url.startsWith(SUPABASE_URL) || URL_RESPALDO === SUPABASE_URL) return fetch(input, init);
+  const conBase = (b: string) => b + url.slice(SUPABASE_URL.length);
+  try {
+    return await fetch(conBase(baseActiva), init);
+  } catch (e) {
+    if (!(e instanceof TypeError) || baseActiva === URL_RESPALDO || init?.signal?.aborted) throw e;
+    console.warn('Servidor principal no accesible, usando dirección de respaldo');
+    baseActiva = URL_RESPALDO;
+    try { sessionStorage.setItem(CLAVE_BASE, URL_RESPALDO); } catch { /* sin sessionStorage */ }
+    return fetch(conBase(URL_RESPALDO), init);
+  }
+};
+
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  global: { fetch: fetchConRespaldo },
   auth: {
+    // Clave fija: el cambio de dirección del servidor no debe cerrar la sesión de los usuarios
+    storageKey: PROJECT_ID ? `sb-${PROJECT_ID}-auth-token` : undefined,
     storage: brokeredPreviewStorage(),
     persistSession: true,
     autoRefreshToken: true,

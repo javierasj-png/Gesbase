@@ -4,12 +4,12 @@ import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, apiBase } from '@/integrations/supabase/client';
 import { registrarPreguntaSinRespuesta, registrarRespuestaNoUtil } from '@/hooks/useChatbotConocimiento';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
 
-const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat-gesbase`;
+const chatUrl = () => `${apiBase()}/functions/v1/chat-gesbase`;
 
 async function readFileAsText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -153,7 +153,7 @@ export function ChatBubble() {
     if (!session?.access_token) {
       throw new Error('Debes iniciar sesión para usar el asistente.');
     }
-    const resp = await fetch(CHAT_URL, {
+    const resp = await fetch(chatUrl(), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
