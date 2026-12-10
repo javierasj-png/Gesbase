@@ -138,10 +138,10 @@ export default function CertificacionesPage() {
           </Card>
         </div>
 
-        <Tabs defaultValue="control">
+        <Tabs defaultValue="configuracion">
           <TabsList>
-            <TabsTrigger value="control">Control por maquinista</TabsTrigger>
             <TabsTrigger value="configuracion">Configuración por base</TabsTrigger>
+            <TabsTrigger value="control">Control por maquinista</TabsTrigger>
           </TabsList>
           <TabsContent value="control" className="pt-4">
             <ControlCertificaciones bases={bases} certificacionesPorBase={certificacionesPorBase} baseNombre={globalBaseName} onBaseChange={setGlobalBaseName} />

@@ -88,3 +88,33 @@ export function filtrarControl(filas: FilaControl[], f: FiltrosControl, hoy = ne
     return true;
   });
 }
+
+export type ColControl = 'maquinista' | 'matricula' | 'certificacion' | 'vigilancia' | 'ultimaRenovacion' | 'renovacion' | 'referencia' | 'vencimiento' | 'dias' | 'estado';
+const GRAVEDAD: Record<EstadoControl, number> = { 'Vencida': 0, 'Próxima a vencer': 1, 'Vigente': 2, 'Sin vigilancia': 3, 'Sin obtener': 4 };
+
+/** Ordena la tabla de control por una columna. Las celdas vacías van siempre al final. */
+export function ordenarControl(filas: FilaControl[], col: ColControl, dir: 'asc' | 'desc'): FilaControl[] {
+  const s = dir === 'asc' ? 1 : -1;
+  const valor = (r: FilaControl): string | number | null => {
+    switch (col) {
+      case 'maquinista': return r.nombre;
+      case 'matricula': return r.matricula;
+      case 'certificacion': return r.certificacion;
+      case 'vigilancia': return r.periodoMeses;
+      case 'ultimaRenovacion': return r.ultimaRenovacion;
+      case 'renovacion': return r.tipoRenovacion ? RENOVACION_LABEL[r.tipoRenovacion] : null;
+      case 'referencia': return r.referencia || null;
+      case 'vencimiento': return r.vencimiento;
+      case 'dias': return r.dias;
+      case 'estado': return GRAVEDAD[r.estado];
+    }
+  };
+  return [...filas].sort((a, b) => {
+    const x = valor(a), y = valor(b);
+    if (x === null && y === null) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'es', { numeric: true, sensitivity: 'base' });
+    return s * c || a.nombre.localeCompare(b.nombre, 'es');
+  });
+}

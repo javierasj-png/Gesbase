@@ -35,3 +35,21 @@ describe('control de certificaciones', () => {
     expect(filtrarControl(filas, FILTROS_INICIALES, hoy).some(f => f.estado === 'Sin obtener')).toBe(false);
   });
 });
+
+describe('ordenar el control de certificaciones', async () => {
+  const { ordenarControl } = await import('@/lib/certificaciones/control');
+  const obtenidas = filtrarControl(filas, FILTROS_INICIALES, hoy);
+  it('por maquinista', () => {
+    expect(ordenarControl(obtenidas, 'maquinista', 'asc').map(f => f.nombre)).toEqual(['Gil, Luis', 'Ruiz, Ana', 'Ruiz, Ana']);
+  });
+  it('por días que faltan, de más a menos', () => {
+    const d = ordenarControl(obtenidas, 'dias', 'desc').map(f => f.dias);
+    expect(d).toEqual([...d].sort((a, b) => (b ?? 0) - (a ?? 0)));
+  });
+  it('por estado: vencidas primero', () => {
+    expect(ordenarControl(obtenidas, 'estado', 'asc')[0].estado).toBe('Vencida');
+  });
+  it('las celdas vacías van al final', () => {
+    expect(ordenarControl(construirControl(maqs, configs, asig, hoy), 'ultimaRenovacion', 'desc').at(-1)?.ultimaRenovacion).toBeNull();
+  });
+});

@@ -7,12 +7,12 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Download, Loader2, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, Loader2, RotateCcw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import type { BaseCertificacionDB, BaseConduccionDB } from '@/hooks/useBaseCertificaciones';
 import {
-  construirControl, filtrarControl, FILTROS_INICIALES, RENOVACION_LABEL,
-  type AsignacionCert, type EstadoControl, type FilaControl, type FiltrosControl, type MaqControl,
+  construirControl, filtrarControl, ordenarControl, FILTROS_INICIALES, RENOVACION_LABEL,
+  type AsignacionCert, type ColControl, type EstadoControl, type FilaControl, type FiltrosControl, type MaqControl,
 } from '@/lib/certificaciones/control';
 
 const fechaEs = (f: string | null) => (f ? f.split('-').reverse().join('/') : '—');
@@ -74,7 +74,22 @@ export function ControlCertificaciones({ bases, certificacionesPorBase, baseNomb
     return () => { cancel = true; };
   }, [baseNombre, configs]);
 
-  const visibles = useMemo(() => (filas ? filtrarControl(filas, filtros) : []), [filas, filtros]);
+  // Clic en una columna: ascendente; otro clic, descendente; un tercero, orden por defecto (vencidas primero)
+  const [orden, setOrden] = useState<{ col: ColControl; dir: 'asc' | 'desc' } | null>(null);
+  const ordenarPor = (col: ColControl) => setOrden(o => (o?.col !== col ? { col, dir: 'asc' } : o.dir === 'asc' ? { col, dir: 'desc' } : null));
+  const visibles = useMemo(() => {
+    const f = filas ? filtrarControl(filas, filtros) : [];
+    return orden ? ordenarControl(f, orden.col, orden.dir) : f;
+  }, [filas, filtros, orden]);
+  const Th = ({ col, children, center }: { col: ColControl; children: string; center?: boolean }) => (
+    <TableHead className={center ? 'text-center' : ''} aria-sort={orden?.col === col ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" onClick={() => ordenarPor(col)} title={`Ordenar por ${children.toLowerCase()}`}
+        className={`inline-flex items-center gap-1 hover:text-primary ${orden?.col === col ? 'text-primary' : ''}`}>
+        {children}
+        {orden?.col !== col ? <ArrowUpDown className="w-3 h-3 opacity-40" /> : orden.dir === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+      </button>
+    </TableHead>
+  );
   const anios = useMemo(
     () => [...new Set((filas || []).map(f => f.ultimaRenovacion?.slice(0, 4)).filter(Boolean) as string[])].sort().reverse(),
     [filas],
@@ -189,10 +204,10 @@ export function ControlCertificaciones({ bases, certificacionesPorBase, baseNomb
               <Table>
                 <TableHeader className="sticky top-0 bg-muted">
                   <TableRow>
-                    <TableHead>Maquinista</TableHead><TableHead>Matrícula</TableHead><TableHead>Certificación</TableHead>
-                    <TableHead className="text-center">Vigilancia</TableHead><TableHead className="text-center">Última renovación</TableHead>
-                    <TableHead className="text-center">Renovación por</TableHead><TableHead>Referencia</TableHead>
-                    <TableHead className="text-center">Vence</TableHead><TableHead className="text-center">Días</TableHead><TableHead className="text-center">Estado</TableHead>
+                    <Th col="maquinista">Maquinista</Th><Th col="matricula">Matrícula</Th><Th col="certificacion">Certificación</Th>
+                    <Th col="vigilancia" center>Vigilancia</Th><Th col="ultimaRenovacion" center>Última renovación</Th>
+                    <Th col="renovacion" center>Renovación por</Th><Th col="referencia">Referencia</Th>
+                    <Th col="vencimiento" center>Vence</Th><Th col="dias" center>Días</Th><Th col="estado" center>Estado</Th>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
