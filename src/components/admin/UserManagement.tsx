@@ -36,10 +36,26 @@ const invocarAdmin = async (nombre: string, body: Record<string, unknown>) => {
     const { data: renovada } = await supabase.auth.refreshSession();
     session = renovada.session;
   }
-  return supabase.functions.invoke(nombre, {
+  const res = await supabase.functions.invoke(nombre, {
     body,
     headers: session ? { Authorization: `Bearer ${session.access_token}` } : undefined,
   });
+  if (res.error) {
+    // Sacar el motivo real en vez de «Edge Function returned a non-2xx status code»
+    const ctx = (res.error as any).context as Response | undefined;
+    let mensaje = res.error.message;
+    if (ctx?.status === 404) {
+      mensaje = `La función ${nombre} no está desplegada. Pide a Lovable que la despliegue.`;
+    } else if (ctx) {
+      try {
+        const texto = await ctx.text();
+        try { mensaje = JSON.parse(texto)?.error || JSON.parse(texto)?.message || texto; } catch { mensaje = texto || mensaje; }
+        mensaje = `${mensaje} (código ${ctx.status})`;
+      } catch { /* cuerpo no legible */ }
+    }
+    return { data: { error: mensaje } as any, error: null };
+  }
+  return res;
 };
 import { AppRole } from '@/types';
 
