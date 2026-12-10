@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Buffer } from "node:buffer";
+import pdf from "npm:pdf-parse@1.1.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -184,138 +186,125 @@ serve(async (req) => {
       );
     }
 
-    // Convert to base64
     const uint8Array = new Uint8Array(arrayBuffer);
+    const nombreArchivo = String(visita.archivo_url || "").toLowerCase();
+    const cabecera = String.fromCharCode(...uint8Array.slice(0, 5));
+    const esPdf = cabecera === "%PDF-" || nombreArchivo.endsWith(".pdf") || fileData.type === "application/pdf";
+    let mimeType = fileData.type || "";
+    if (esPdf) mimeType = "application/pdf";
+    else if (!mimeType.startsWith("image/")) {
+      mimeType = nombreArchivo.endsWith(".png") ? "image/png" : "image/jpeg";
+    }
+
+    // Base64 por bloques (evita concatenar millones de caracteres uno a uno)
     let binary = "";
-    for (let i = 0; i < uint8Array.length; i++) {
-      binary += String.fromCharCode(uint8Array[i]);
+    const BLOQUE = 0x8000;
+    for (let i = 0; i < uint8Array.length; i += BLOQUE) {
+      binary += String.fromCharCode(...uint8Array.subarray(i, i + BLOQUE));
     }
     const base64 = btoa(binary);
-    const mimeType = fileData.type || "application/pdf";
+    const dataUrl = `data:${mimeType};base64,${base64}`;
 
-    console.log("Enviando documento a Groq para análisis de auditoría...");
+    // Los PDF con texto se envían como texto: OpenAI y Groq no aceptan un PDF como image_url
+    let textoPdf = "";
+    if (esPdf) {
+      try {
+        const pdfData = await pdf(Buffer.from(uint8Array));
+        textoPdf = (pdfData.text || "").trim();
+        console.log(`PDF: ${pdfData.numpages} páginas, ${textoPdf.length} caracteres de texto`);
+      } catch (pdfError) {
+        console.warn("No se pudo extraer texto del PDF:", pdfError);
+      }
+    }
+    const MAX_TEXTO = 120000;
+    const pdfConTexto = textoPdf.length > 200;
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
 
-    const visionMessages = [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: ANALYSIS_PROMPT },
-          {
-            type: "image_url",
-            image_url: { url: `data:${mimeType};base64,${base64}` },
-          },
-        ],
-      },
+    type Proveedor = { nombre: string; url: string; key: string; model: string; content: unknown };
+    const contenidoTexto = `${ANALYSIS_PROMPT}\n\nCONTENIDO DEL DOCUMENTO (texto extraído del PDF):\n\n${textoPdf.slice(0, MAX_TEXTO)}`;
+    const contenidoImagen = [
+      { type: "text", text: ANALYSIS_PROMPT },
+      { type: "image_url", image_url: { url: dataUrl } },
+    ];
+    const contenidoPdfOpenAI = [
+      { type: "text", text: ANALYSIS_PROMPT },
+      { type: "file", file: { filename: nombreArchivo.split("/").pop() || "documento.pdf", file_data: dataUrl } },
     ];
 
-    let response: Response;
+    const proveedores: Proveedor[] = [];
     if (OPENAI_API_KEY) {
-      response = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: visionMessages,
-          max_tokens: 8000,
-        }),
+      proveedores.push({
+        nombre: "OpenAI", url: "https://api.openai.com/v1/chat/completions", key: OPENAI_API_KEY,
+        model: "gpt-4o-mini",
+        content: pdfConTexto ? contenidoTexto : esPdf ? contenidoPdfOpenAI : contenidoImagen,
       });
-    } else {
-      response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${GROQ_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "meta-llama/llama-4-scout-17b-16e-instruct",
-          messages: visionMessages,
-          max_tokens: 8000,
-        }),
+    }
+    if (GROQ_API_KEY && (pdfConTexto || !esPdf)) {
+      proveedores.push({
+        nombre: "Groq", url: "https://api.groq.com/openai/v1/chat/completions", key: GROQ_API_KEY,
+        model: pdfConTexto ? "llama-3.3-70b-versatile" : "meta-llama/llama-4-scout-17b-16e-instruct",
+        content: pdfConTexto ? contenidoTexto.slice(0, 90000) : contenidoImagen,
+      });
+    }
+    if (LOVABLE_API_KEY) {
+      // Gemini lee el PDF original, también los escaneados
+      proveedores.push({
+        nombre: "Lovable AI", url: "https://ai.gateway.lovable.dev/v1/chat/completions", key: LOVABLE_API_KEY,
+        model: "google/gemini-2.5-flash",
+        content: pdfConTexto ? contenidoTexto : contenidoImagen,
       });
     }
 
-    // Fallback to Lovable AI on 429
-    if (response.status === 429 && LOVABLE_API_KEY) {
-      console.warn("Groq cuota agotada, usando fallback Lovable AI...");
-      response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: ANALYSIS_PROMPT },
-                {
-                  type: "image_url",
-                  image_url: { url: `data:${mimeType};base64,${base64}` },
-                },
-              ],
-            },
-          ],
-          max_tokens: 8000,
-        }),
-      });
-    }
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("Error de IA:", response.status, errorText);
-
-      await supabaseAdmin
-        .from("visitas_base")
-        .update({ estado_analisis: "error" })
-        .eq("id", visitaId);
-
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ error: "Límite de solicitudes excedido. Inténtalo de nuevo en unos segundos." }),
-          { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ error: "Créditos insuficientes." }),
-          { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      return new Response(
-        JSON.stringify({ error: "Error al analizar el documento" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const aiResponse = await response.json();
-    const content = aiResponse.choices?.[0]?.message?.content || "";
-
-    // Parse JSON from response
-    let analysisData;
-    try {
-      const jsonMatch = content.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
+    let analysisData: Record<string, any> | null = null;
+    let ultimoEstado = 0;
+    const fallos: string[] = [];
+    for (const p of proveedores) {
+      try {
+        console.log(`Analizando con ${p.nombre} (${p.model})...`);
+        const response = await fetch(p.url, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ model: p.model, messages: [{ role: "user", content: p.content }], max_tokens: 8000 }),
+        });
+        if (!response.ok) {
+          ultimoEstado = response.status;
+          const errorText = await response.text();
+          console.error(`Error de ${p.nombre}:`, response.status, errorText.slice(0, 1000));
+          fallos.push(`${p.nombre} ${response.status}`);
+          continue;
+        }
+        const aiResponse = await response.json();
+        const content: string = aiResponse.choices?.[0]?.message?.content || "";
+        const jsonMatch = content.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error("No se encontró JSON en la respuesta");
         analysisData = JSON.parse(jsonMatch[0]);
-      } else {
-        throw new Error("No se encontró JSON en la respuesta");
+        break;
+      } catch (e) {
+        console.error(`Fallo con ${p.nombre}:`, e);
+        fallos.push(`${p.nombre}: ${e instanceof Error ? e.message : String(e)}`);
       }
-    } catch (parseError) {
-      console.error("Error parseando respuesta:", parseError);
+    }
+
+    if (!analysisData) {
       await supabaseAdmin
         .from("visitas_base")
         .update({ estado_analisis: "error" })
         .eq("id", visitaId);
+
+      if (esPdf && !pdfConTexto && !OPENAI_API_KEY && !LOVABLE_API_KEY) {
+        return new Response(
+          JSON.stringify({ error: "El PDF parece escaneado (sin texto) y no hay un modelo configurado que lea PDF. Súbelo como imagen o en PDF con texto." }),
+          { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      const status = ultimoEstado === 429 || ultimoEstado === 402 ? ultimoEstado : 500;
+      const mensaje = ultimoEstado === 429
+        ? "Límite de solicitudes excedido. Inténtalo de nuevo en unos segundos."
+        : ultimoEstado === 402 ? "Créditos insuficientes." : "Error al analizar el documento";
       return new Response(
-        JSON.stringify({ error: "Error procesando la respuesta del análisis" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({ error: mensaje, detalle: fallos }),
+        { status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
