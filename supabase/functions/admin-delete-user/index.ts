@@ -63,7 +63,18 @@ Deno.serve(async (req) => {
     await admin.from("profiles").delete().eq("user_id", userId);
 
     const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error && !/not found/i.test(error.message)) return json({ error: error.message });
+    if (error && !/not found/i.test(error.message)) {
+      // Si hay registros que apuntan al usuario (planes, sondeos, visitas...), la base de datos impide borrarlo.
+      // Se conserva el historial: se bloquea la cuenta y se cambia su email para dejar libre el original.
+      console.warn("deleteUser falló, se bloquea la cuenta:", error.message);
+      const { error: e2 } = await admin.auth.admin.updateUserById(userId, {
+        email: `borrado-${userId}@gesbase.invalid`,
+        email_confirm: true,
+        ban_duration: "876000h",
+      });
+      if (e2) return json({ error: `${error.message}; tampoco se pudo bloquear: ${e2.message}` });
+      return json({ ok: true, cuenta: true, bloqueada: true });
+    }
     return json({ ok: true, cuenta: true });
   } catch (e) {
     return json({ error: (e as Error).message }, 500);
