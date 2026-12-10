@@ -174,6 +174,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = async (email: string, password: string, nombre?: string, apellidos?: string) => {
     const emailTrimmed = email.trim();
+
+    // 1º: registro por la función del servidor (no depende del correo de confirmación)
+    try {
+      const { data: res, error: fnError } = await supabase.functions.invoke('registro-usuario', {
+        body: { email: emailTrimmed, password, nombre, apellidos },
+      });
+      if (!fnError) {
+        if ((res as any)?.error) return { error: new Error((res as any).error) };
+        if ((res as any)?.ok) return { error: null };
+      } else {
+        const status = (fnError as any)?.context?.status;
+        if (status && status !== 404) {
+          let msg = fnError.message;
+          try { msg = (await (fnError as any).context.json())?.error || msg; } catch { /* sin cuerpo */ }
+          return { error: new Error(msg) };
+        }
+        // 404 (función no desplegada) o error de red: se usa el registro de siempre
+      }
+    } catch (e) {
+      console.warn('registro-usuario no disponible, se usa el registro estándar', e);
+    }
+
+    // 2º: registro estándar de Supabase (como hasta ahora)
     const { error, data } = await supabase.auth.signUp({
       email: emailTrimmed,
       password,
