@@ -14,7 +14,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Upload, FileText, Loader2, Eye, Trash2, CheckCircle2,
   AlertTriangle, XCircle, ThumbsUp, ArrowUpCircle, ShieldAlert,
-  RefreshCw, Sparkles, Calendar, ClipboardList, FileBarChart, Download
+  RefreshCw, Sparkles, Calendar, ClipboardList, FileBarChart, Download,
+  ArrowUp, ArrowDown, ArrowUpDown
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -353,6 +354,45 @@ export function VisitasBaseTab({ baseFilter, bases, fechaDesde, fechaHasta, canG
     }
   };
 
+  // Ordenación del histórico: clic en cabecera → ascendente → descendente → orden original
+  type ColHist = 'fecha' | 'base' | 'tipo' | 'estado';
+  const [ordenHist, setOrdenHist] = useState<{ col: ColHist; dir: 'asc' | 'desc' } | null>(null);
+  const ESTADO_ORDEN: Record<string, number> = { error: 0, pendiente: 1, procesando: 2, completado: 3 };
+  const clicOrden = (col: ColHist) =>
+    setOrdenHist(prev => (prev?.col !== col ? { col, dir: 'asc' } : prev.dir === 'asc' ? { col, dir: 'desc' } : null));
+  const visitasVista = useMemo(() => {
+    const lista = [...(visitas || [])];
+    if (!ordenHist) return lista;
+    const clave = (v: any): string | number => {
+      switch (ordenHist.col) {
+        case 'fecha': return new Date(v.fecha_visita).getTime() || 0;
+        case 'base': return (v.base_nombre || '').toLowerCase();
+        case 'tipo': return tipoLabel(v.tipo || '').toLowerCase();
+        case 'estado': return ESTADO_ORDEN[v.estado_analisis] ?? 1;
+      }
+    };
+    const signo = ordenHist.dir === 'asc' ? 1 : -1;
+    return lista.sort((a, b) => {
+      const ka = clave(a), kb = clave(b);
+      const r = typeof ka === 'number' && typeof kb === 'number' ? ka - kb : String(ka).localeCompare(String(kb), 'es');
+      return r * signo;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visitas, ordenHist]);
+  const ThHist = ({ col, children, center }: { col: ColHist; children: string; center?: boolean }) => (
+    <TableHead className={center ? 'text-center' : undefined}>
+      <button
+        type="button"
+        onClick={() => clicOrden(col)}
+        className={`inline-flex items-center gap-1 hover:text-foreground ${center ? 'justify-center' : ''}`}
+        title="Ordenar"
+      >
+        {children}
+        {ordenHist?.col !== col ? <ArrowUpDown className="w-3 h-3 opacity-40" /> : ordenHist.dir === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+      </button>
+    </TableHead>
+  );
+
   return (
     <div className="space-y-6">
       {/* Upload form - simplified: only base + file */}
@@ -499,15 +539,15 @@ export function VisitasBaseTab({ baseFilter, bases, fechaDesde, fechaHasta, canG
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Fecha</TableHead>
-                  <TableHead>Base</TableHead>
-                  <TableHead>Tipo</TableHead>
-                  <TableHead className="text-center">Estado</TableHead>
+                  <ThHist col="fecha">Fecha</ThHist>
+                  <ThHist col="base">Base</ThHist>
+                  <ThHist col="tipo">Tipo</ThHist>
+                  <ThHist col="estado" center>Estado</ThHist>
                   <TableHead className="text-center">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visitas.map((v: any) => (
+                {visitasVista.map((v: any) => (
                   <TableRow key={v.id}>
                     <TableCell>{format(new Date(v.fecha_visita), 'dd/MM/yyyy')}</TableCell>
                     <TableCell>{v.base_nombre}</TableCell>
