@@ -64,6 +64,8 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
   const { tipos } = useTiposAccionVigilancia();
 
   const [filas, setFilas] = useState<Fila[]>([]);
+  // Copia de lo guardado en la base de datos, para saber si hay cambios sin guardar
+  const [guardadas, setGuardadas] = useState<Fila[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [comunicacionOpen, setComunicacionOpen] = useState(false);
@@ -107,6 +109,7 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
       a.fecha_prevista.localeCompare(b.fecha_prevista)
     );
     setFilas(list);
+    setGuardadas(list);
     setLoading(false);
 
     // Persistir los estados que hayan cambiado automáticamente
@@ -136,8 +139,8 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
 
 
 
-  const guardar = async (nuevoEstado?: 'propuesta' | 'validado') => {
-    if (!plan) return;
+  const guardar = async (nuevoEstado?: 'propuesta' | 'validado'): Promise<boolean> => {
+    if (!plan) return false;
     setSaving(true);
     try {
       for (const f of filas) {
@@ -169,9 +172,11 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
       });
       onChanged();
       await cargar();
+      return true;
     } catch (e) {
       console.error(e);
       toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron guardar los cambios.' });
+      return false;
     } finally {
       setSaving(false);
     }
@@ -188,9 +193,16 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
   }, [filas, plan]);
 
 
+  const editable = (f: Fila) => JSON.stringify([f.maquinista_id, f.fecha_prevista, f.fecha_real, f.resultado, f.observaciones]);
+  const hayCambios = useMemo(() => {
+    const previas = new Map(guardadas.map((g) => [g.id, editable(g)]));
+    return filas.some((f) => previas.get(f.id) !== editable(f));
+  }, [filas, guardadas]);
+
+  // La comunicación trabaja solo con lo guardado: así no se pierde nada al volver de ella
   const noConformidades = useMemo(
     () =>
-      filas
+      guardadas
         .filter((f) => f.resultado === 'no_conforme')
         .map((f) => ({
           id: f.id,
@@ -202,8 +214,22 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
           comunicada_at: f.comunicada_at ?? null,
         })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filas, tipos]
+    [guardadas, tipos]
   );
+  const hayNoConformesSinGuardar = hayCambios && filas.some((f) => f.resultado === 'no_conforme');
+
+  const abrirComunicacion = async () => {
+    if (hayCambios) {
+      const ok = await guardar(plan?.estado === 'propuesta' ? 'validado' : undefined);
+      if (!ok) return;
+    }
+    setComunicacionOpen(true);
+  };
+
+  const cerrar = (o: boolean) => {
+    if (!o && hayCambios && !window.confirm('Hay cambios sin guardar. ¿Cerrar sin guardar?')) return;
+    onOpenChange(o);
+  };
 
   const pendientesComunicar = noConformidades.filter((n) => !n.comunicada).length;
 
@@ -211,7 +237,7 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
   if (!plan) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={cerrar}>
       <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">{plan.nombre}</DialogTitle>
@@ -230,12 +256,15 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
 
 
 
-          {noConformidades.length > 0 && (
-            <Button size="sm" variant="outline" onClick={() => setComunicacionOpen(true)}>
-              <Mail className="w-4 h-4 mr-1" /> Comunicación ({noConformidades.length}) ·{' '}
-              {pendientesComunicar === 0 ? 'comunicadas' : `${pendientesComunicar} sin comunicar`}
+          {(noConformidades.length > 0 || hayNoConformesSinGuardar) && (
+            <Button size="sm" variant="outline" onClick={abrirComunicacion} disabled={saving}>
+              <Mail className="w-4 h-4 mr-1" />
+              {hayCambios
+                ? 'Guardar y comunicar no conformidades'
+                : <>Comunicación ({noConformidades.length}) · {pendientesComunicar === 0 ? 'comunicadas' : `${pendientesComunicar} sin comunicar`}</>}
             </Button>
           )}
+          {hayCambios && <span className="self-center text-xs text-amber-600">Hay cambios sin guardar</span>}
         </div>
 
         <ComunicacionNoConformidadesDialog
@@ -402,7 +431,7 @@ export function PlanVigilanciaDetalle({ plan, open, onOpenChange, onChanged }: P
         )}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
+          <Button variant="outline" onClick={() => cerrar(false)}>Cerrar</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
