@@ -28,6 +28,19 @@ import {
 import { Users, Shield, Building2, Loader2, CheckCircle, Clock, UserCheck, Pencil, Trash2, KeyRound } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
+
+// Llama a una función de administración enviando siempre el token de la sesión actual (renovado si hace falta)
+const invocarAdmin = async (nombre: string, body: Record<string, unknown>) => {
+  let { data: { session } } = await supabase.auth.getSession();
+  if (!session || (session.expires_at ?? 0) * 1000 < Date.now() + 60_000) {
+    const { data: renovada } = await supabase.auth.refreshSession();
+    session = renovada.session;
+  }
+  return supabase.functions.invoke(nombre, {
+    body,
+    headers: session ? { Authorization: `Bearer ${session.access_token}` } : undefined,
+  });
+};
 import { AppRole } from '@/types';
 
 interface UserWithDetails {
@@ -344,9 +357,7 @@ export function UserManagement() {
       return;
     }
     setPwSaving(true);
-    const { data, error } = await supabase.functions.invoke('admin-set-password', {
-      body: { user_id: pwUser.user_id, password: pwValue },
-    });
+    const { data, error } = await invocarAdmin('admin-set-password', { user_id: pwUser.user_id, password: pwValue });
     setPwSaving(false);
     if (error || (data as any)?.error) {
       toast({ variant: 'destructive', title: 'Error', description: (data as any)?.error || 'No se pudo cambiar la contraseña' });
@@ -387,7 +398,7 @@ export function UserManagement() {
     }
     if (!window.confirm(`Se borrará la cuenta de acceso de ${email} para que pueda registrarse de nuevo. ¿Continuar?`)) return;
     setLiberando(true);
-    const { data, error } = await supabase.functions.invoke('admin-delete-user', { body: { email } });
+    const { data, error } = await invocarAdmin('admin-delete-user', { email });
     setLiberando(false);
     if (error || (data as any)?.error) {
       toast({ variant: 'destructive', title: 'Error', description: (data as any)?.error || error?.message || 'No se pudo liberar el email' });
@@ -407,9 +418,7 @@ export function UserManagement() {
     setDeleteSaving(true);
     try {
       // Borra también la cuenta de acceso para que el email pueda volver a registrarse
-      const { data, error } = await supabase.functions.invoke('admin-delete-user', {
-        body: { user_id: deleteUser.user_id },
-      });
+      const { data, error } = await invocarAdmin('admin-delete-user', { user_id: deleteUser.user_id });
       if (error || (data as any)?.error) throw new Error((data as any)?.error || error?.message);
 
       setUsers(prev => prev.filter(u => u.user_id !== deleteUser.user_id));

@@ -13,15 +13,19 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const url = Deno.env.get("SUPABASE_URL")!;
-    const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const authHeader = req.headers.get("Authorization") ?? "";
 
-    const userClient = createClient(url, anon, { global: { headers: { Authorization: authHeader } } });
-    const { data: { user }, error: uErr } = await userClient.auth.getUser();
-    if (uErr || !user) return json({ error: "No autenticado" });
+    // Validar el token del usuario con la clave de servicio (no depende de SUPABASE_ANON_KEY)
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!token) return json({ error: "No autenticado: falta la sesión. Cierra sesión y vuelve a entrar." });
+    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: { user }, error: uErr } = await admin.auth.getUser(token);
+    if (uErr || !user) {
+      console.error("getUser:", uErr?.message);
+      return json({ error: `No autenticado: ${uErr?.message || "sesión no válida"}. Cierra sesión y vuelve a entrar.` });
+    }
 
-    const admin = createClient(url, service);
     const { data: roles } = await admin.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin");
     if (!roles || roles.length === 0) return json({ error: "Solo administradores" });
 
