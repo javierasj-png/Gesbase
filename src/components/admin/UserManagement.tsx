@@ -387,6 +387,29 @@ export function UserManagement() {
     }
   };
 
+  // ── Crear o recuperar usuario sin pasar por el registro público ──
+  const [nuevoAbierto, setNuevoAbierto] = useState(false);
+  const [nuevo, setNuevo] = useState({ email: '', nombre: '', apellidos: '', password: '' });
+  const [creando, setCreando] = useState(false);
+  const handleCrearUsuario = async () => {
+    if (!nuevo.email.includes('@')) { toast({ variant: 'destructive', title: 'Escribe un email válido' }); return; }
+    if (nuevo.password.length < 8) { toast({ variant: 'destructive', title: 'La contraseña necesita 8 caracteres o más' }); return; }
+    setCreando(true);
+    const { data, error } = await invocarAdmin('admin-create-user', { ...nuevo, email: nuevo.email.trim() });
+    setCreando(false);
+    if (error || (data as any)?.error) {
+      toast({ variant: 'destructive', title: 'Error', description: (data as any)?.error || error?.message || 'No se pudo crear el usuario' });
+      return;
+    }
+    toast({
+      title: (data as any)?.recuperado ? 'Usuario recuperado' : 'Usuario creado',
+      description: `Aparece en «Pendientes»: actívalo y asígnale rol y bases. Comunica a ${nuevo.email.trim()} su contraseña.`,
+    });
+    setNuevoAbierto(false);
+    setNuevo({ email: '', nombre: '', apellidos: '', password: '' });
+    fetchData();
+  };
+
   // ── Liberar un email cuya cuenta quedó sin perfil (borrados antiguos) ──
   const [liberarEmail, setLiberarEmail] = useState('');
   const [liberando, setLiberando] = useState(false);
@@ -631,6 +654,7 @@ export function UserManagement() {
           </CardDescription>
           {isAdmin && (
             <div className="flex flex-wrap items-end gap-2 pt-2">
+              <Button size="sm" onClick={() => setNuevoAbierto(true)}>Crear o recuperar usuario</Button>
               <div className="space-y-1">
                 <Label htmlFor="liberar-email" className="text-xs text-muted-foreground">
                   ¿Un usuario no puede volver a registrarse? Libera su email
@@ -693,6 +717,43 @@ export function UserManagement() {
       </Card>
 
       {/* Set Password Dialog */}
+      <Dialog open={nuevoAbierto} onOpenChange={setNuevoAbierto}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Crear o recuperar usuario</DialogTitle>
+            <DialogDescription>
+              Crea la cuenta sin que el usuario tenga que registrarse. Si el email ya tenía cuenta, se recupera con esta contraseña.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="nu-email">Email</Label>
+              <Input id="nu-email" type="email" value={nuevo.email} onChange={e => setNuevo({ ...nuevo, email: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="nu-nombre">Nombre</Label>
+                <Input id="nu-nombre" value={nuevo.nombre} onChange={e => setNuevo({ ...nuevo, nombre: e.target.value })} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="nu-apellidos">Apellidos</Label>
+                <Input id="nu-apellidos" value={nuevo.apellidos} onChange={e => setNuevo({ ...nuevo, apellidos: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="nu-pw">Contraseña inicial (mínimo 8 caracteres)</Label>
+              <Input id="nu-pw" type="text" autoComplete="off" value={nuevo.password} onChange={e => setNuevo({ ...nuevo, password: e.target.value })} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={handleCrearUsuario} disabled={creando}>
+              {creando && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+              Crear usuario
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!pwUser} onOpenChange={(open) => !open && setPwUser(null)}>
         <DialogContent>
           <DialogHeader>
