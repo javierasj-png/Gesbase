@@ -376,23 +376,48 @@ export function UserManagement() {
     }
   };
 
+  // ── Liberar un email cuya cuenta quedó sin perfil (borrados antiguos) ──
+  const [liberarEmail, setLiberarEmail] = useState('');
+  const [liberando, setLiberando] = useState(false);
+  const handleLiberarEmail = async () => {
+    const email = liberarEmail.trim();
+    if (!email.includes('@')) {
+      toast({ variant: 'destructive', title: 'Escribe un email válido' });
+      return;
+    }
+    if (!window.confirm(`Se borrará la cuenta de acceso de ${email} para que pueda registrarse de nuevo. ¿Continuar?`)) return;
+    setLiberando(true);
+    const { data, error } = await supabase.functions.invoke('admin-delete-user', { body: { email } });
+    setLiberando(false);
+    if (error || (data as any)?.error) {
+      toast({ variant: 'destructive', title: 'Error', description: (data as any)?.error || error?.message || 'No se pudo liberar el email' });
+      return;
+    }
+    toast({
+      title: 'Email liberado',
+      description: (data as any)?.cuenta ? `${email} ya puede registrarse de nuevo` : (data as any)?.mensaje,
+    });
+    setLiberarEmail('');
+    fetchData();
+  };
+
   // ── Delete user ──
   const handleDeleteUser = async () => {
     if (!deleteUser) return;
     setDeleteSaving(true);
     try {
-      // Delete base_assignments, user_roles, then profile (cascade)
-      await supabase.from('base_assignments').delete().eq('user_id', deleteUser.user_id);
-      await supabase.from('user_roles').delete().eq('user_id', deleteUser.user_id);
-      const { error } = await supabase.from('profiles').delete().eq('user_id', deleteUser.user_id);
-      if (error) throw error;
+      // Borra también la cuenta de acceso para que el email pueda volver a registrarse
+      const { data, error } = await supabase.functions.invoke('admin-delete-user', {
+        body: { user_id: deleteUser.user_id },
+      });
+      if (error || (data as any)?.error) throw new Error((data as any)?.error || error?.message);
 
       setUsers(prev => prev.filter(u => u.user_id !== deleteUser.user_id));
       toast({ title: 'Usuario eliminado', description: `${deleteUser.email} ha sido eliminado del sistema` });
       setDeleteUser(null);
     } catch (error) {
       console.error('Error deleting user:', error);
-      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo eliminar el usuario' });
+      toast({ variant: 'destructive', title: 'Error', description: `No se pudo eliminar el usuario${error instanceof Error && error.message ? `: ${error.message}` : ''}` });
     } finally {
       setDeleteSaving(false);
     }
@@ -595,6 +620,23 @@ export function UserManagement() {
           <CardDescription>
             Valida usuarios pendientes y asigna roles y bases
           </CardDescription>
+          {isAdmin && (
+            <div className="flex flex-wrap items-end gap-2 pt-2">
+              <div className="space-y-1">
+                <Label htmlFor="liberar-email" className="text-xs text-muted-foreground">
+                  ¿Un usuario no puede volver a registrarse? Libera su email
+                </Label>
+                <Input
+                  id="liberar-email" type="email" placeholder="email del usuario" className="h-8 w-64"
+                  value={liberarEmail} onChange={e => setLiberarEmail(e.target.value)}
+                />
+              </div>
+              <Button size="sm" variant="outline" onClick={handleLiberarEmail} disabled={liberando}>
+                {liberando && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+                Liberar email
+              </Button>
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           <Tabs defaultValue={pendingUsers.length > 0 ? "pending" : "active"}>

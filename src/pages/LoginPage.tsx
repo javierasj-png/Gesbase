@@ -9,6 +9,17 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Train, Loader2 } from 'lucide-react';
 import { APP_VERSION_LABEL } from '@/lib/version';
+
+// Traduce los errores de red y de Supabase Auth a mensajes comprensibles
+const mensajeAuth = (msg: string) => {
+  if (/failed to fetch|networkerror|load failed/i.test(msg))
+    return 'No se pudo conectar con el servidor. Comprueba la conexión (algunas redes corporativas o VPN lo bloquean) y vuelve a intentarlo.';
+  if (/already registered|already been registered|user already exists/i.test(msg))
+    return 'Ese email ya tiene cuenta. Inicia sesión con él o pide a un administrador que libere el email.';
+  if (/rate limit|too many/i.test(msg)) return 'Demasiados intentos seguidos. Espera unos minutos.';
+  if (/password should be|weak password/i.test(msg)) return 'La contraseña no cumple los requisitos (mínimo 8 caracteres).';
+  return msg;
+};
 import { useToast } from '@/hooks/use-toast';
 
 export default function LoginPage() {
@@ -56,7 +67,7 @@ export default function LoginPage() {
         title: 'Error de acceso',
         description: error.message === 'Invalid login credentials' 
           ? 'Email o contraseña incorrectos (si es tu primera vez, usa "Registrarse")'
-          : error.message,
+          : mensajeAuth(error.message),
       });
     } else {
       toast({
@@ -79,7 +90,7 @@ export default function LoginPage() {
       toast({
         variant: 'destructive',
         title: 'Error de registro',
-        description: error.message,
+        description: mensajeAuth(error.message),
       });
     } else {
       toast({
