@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Loader2, AlertTriangle, Mail, Plus } from 'lucide-react';
+import { Loader2, AlertTriangle, Mail, Plus, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react';
 import { ComunicacionDialog } from './ComunicacionDialog';
 import { asuntoAgente, mensajeAgente } from '@/lib/docReglamentaria/comunicaciones';
 import { supabase } from '@/integrations/supabase/client';
 import { fmtPct } from '@/lib/docReglamentaria/resumen';
 import { justificacionPara, type Actuacion } from '@/lib/docReglamentaria/justificaciones';
-import { construirSeguimiento, cifras, type FilaMaquinista, type MaqMaestro } from '@/lib/docReglamentaria/maquinistas';
+import { construirSeguimiento, cifras, ordenarSeguimiento, type ColOrden, type FilaMaquinista, type MaqMaestro } from '@/lib/docReglamentaria/maquinistas';
 
 interface S { id: string; base_nombre: string; modo: string }
 const fmt = (n: number) => new Intl.NumberFormat('es-ES').format(n);
@@ -32,6 +32,19 @@ export function SeguimientoMaquinistas({ sondeos, acts = [], periodo = '', onCha
   const [ver, setVer] = useState<FilaMaquinista | null>(null);
   const [msg, setMsg] = useState<FilaMaquinista | null>(null);
   const key = sondeos.map(s => s.id).sort().join(',');
+  const [orden, setOrden] = useState<{ col: ColOrden; dir: 'asc' | 'desc' } | null>(null);
+  const filasVista = useMemo(() => (filas && orden ? ordenarSeguimiento(filas, orden.col, orden.dir) : filas), [filas, orden]);
+  // Clic en una columna: ordena ascendente; otro clic, descendente; un tercero, orden original
+  const ordenarPor = (col: ColOrden) => setOrden(o => (o?.col !== col ? { col, dir: 'asc' } : o.dir === 'asc' ? { col, dir: 'desc' } : null));
+  const Th = ({ col, children, left }: { col: ColOrden; children: string; left?: boolean }) => (
+    <th className={`p-2 ${left ? 'text-left' : ''}`} aria-sort={orden?.col === col ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" onClick={e => { e.stopPropagation(); ordenarPor(col); }}
+        className={`inline-flex items-center gap-1 hover:text-primary ${orden?.col === col ? 'text-primary' : ''}`} title={`Ordenar por ${children.toLowerCase()}`}>
+        {children}
+        {orden?.col !== col ? <ArrowUpDown className="w-3 h-3 opacity-40" /> : orden.dir === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+      </button>
+    </th>
+  );
 
   useEffect(() => {
     const resIds = sondeos.filter(s => s.modo === 'resumen_maquinista');
@@ -91,11 +104,11 @@ export function SeguimientoMaquinistas({ sondeos, acts = [], periodo = '', onCha
               className={`overflow-x-auto border rounded-md max-h-[520px] ${scrollActivo ? 'overflow-y-auto ring-1 ring-primary/40' : 'overflow-y-hidden [&::-webkit-scrollbar]:hidden'}`}>
               <table className="w-full text-xs">
                 <thead className="bg-muted sticky top-0"><tr>
-                  <th className="p-2 text-left">Nombre</th><th className="p-2 text-left">Matrícula</th><th className="p-2 text-left">Base</th>
-                  <th className="p-2">Asignaciones</th><th className="p-2">Lecturas</th><th className="p-2">Pendientes</th><th className="p-2">Lectura</th>
+                  <Th col="nombre" left>Nombre</Th><Th col="matricula" left>Matrícula</Th><Th col="base" left>Base</Th>
+                  <Th col="asignaciones">Asignaciones</Th><Th col="lecturas">Lecturas</Th><Th col="pendientes">Pendientes</Th><Th col="lectura">Lectura</Th>
                   <th className="p-2">Detalle</th><th className="p-2">Ficha</th><th className="p-2">Acciones</th>
                 </tr></thead>
-                <tbody>{filas.map(f => {
+                <tbody>{(filasVista || []).map(f => {
                   const c = cifras(f);
                   return (
                     <tr key={f.matricula} className={`border-t ${!f.maestro ? 'bg-destructive/5' : f.discrepancia ? 'bg-accent/40' : ''}`}>

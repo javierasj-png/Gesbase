@@ -56,3 +56,28 @@ export function cifras(f: FilaMaquinista): (Totales & { pendientes: number; porc
   if (!t) return null;
   return { ...t, pendientes: t.asignaciones - t.lecturas, porcentaje: t.asignaciones ? t.lecturas / t.asignaciones : null };
 }
+
+export type ColOrden = 'nombre' | 'matricula' | 'base' | 'asignaciones' | 'lecturas' | 'pendientes' | 'lectura';
+export const nombreFila = (f: FilaMaquinista) => (f.maestro ? `${f.maestro.apellidos}, ${f.maestro.nombre}` : f.nombreArchivo || '');
+
+/** Ordena la tabla de seguimiento por una columna. Las filas sin cifras (discrepancias) van siempre al final. */
+export function ordenarSeguimiento(filas: FilaMaquinista[], col: ColOrden, dir: 'asc' | 'desc'): FilaMaquinista[] {
+  const s = dir === 'asc' ? 1 : -1;
+  const texto = (f: FilaMaquinista) =>
+    col === 'nombre' ? nombreFila(f) : col === 'matricula' ? f.matricula : (f.maestro?.base || f.baseSondeo);
+  const numero = (f: FilaMaquinista) => {
+    const c = cifras(f);
+    if (!c) return null;
+    return col === 'asignaciones' ? c.asignaciones : col === 'lecturas' ? c.lecturas : col === 'pendientes' ? c.pendientes : c.porcentaje;
+  };
+  return [...filas].sort((a, b) => {
+    if (col === 'nombre' || col === 'matricula' || col === 'base') {
+      return s * texto(a).localeCompare(texto(b), 'es', { numeric: true, sensitivity: 'base' });
+    }
+    const x = numero(a), y = numero(b);
+    if (x === null && y === null) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return s * (x - y) || nombreFila(a).localeCompare(nombreFila(b), 'es');
+  });
+}
