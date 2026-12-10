@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { APP_VERSION_LABEL } from '@/lib/version';
 import { canAccessConocimiento } from '@/lib/conocimientoAccess';
 
 const navItems = [
@@ -66,6 +67,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <div>
             <h1 className="font-semibold text-sm">Gestión de Base</h1>
             <p className="text-xs text-sidebar-foreground/70">Renfe Viajeros</p>
+            <p className="text-[10px] text-sidebar-foreground/50" title="Fecha de la última actualización publicada">{APP_VERSION_LABEL}</p>
           </div>
         </div>
       </div>

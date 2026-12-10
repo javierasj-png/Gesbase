@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Train, Loader2 } from 'lucide-react';
+import { APP_VERSION_LABEL } from '@/lib/version';
 import { useToast } from '@/hooks/use-toast';
 
 export default function LoginPage() {
@@ -102,6 +103,7 @@ export default function LoginPage() {
           <h1 className="text-2xl font-bold text-foreground">Gestión de Base</h1>
           <p className="text-muted-foreground mt-1">Sistema de Vigilancia y Trazabilidad</p>
           <p className="text-sm text-muted-foreground/70 mt-1">Renfe Viajeros</p>
+          <p className="text-xs text-muted-foreground/60 mt-1">{APP_VERSION_LABEL}</p>
         </div>
 
         {/* Login/Signup Card */}
