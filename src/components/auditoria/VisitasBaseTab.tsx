@@ -207,7 +207,22 @@ export function VisitasBaseTab({ baseFilter, bases, fechaDesde, fechaHasta, canG
       const { data, error } = await supabase.functions.invoke('analizar-visita', {
         body: { visitaId },
       });
-      if (error) throw error;
+      if (error) {
+        // Mostrar el motivo que devuelve la función, no el mensaje genérico de Supabase
+        let mensaje = error.message;
+        try {
+          const cuerpo = await (error as any).context?.json?.();
+          if (cuerpo?.error) {
+            mensaje = cuerpo.error;
+            if (Array.isArray(cuerpo.detalle) && cuerpo.detalle.length) {
+              mensaje += ` (${cuerpo.detalle.join(' · ')})`;
+            }
+          }
+        } catch {
+          // cuerpo no legible: se queda el mensaje original
+        }
+        throw new Error(mensaje);
+      }
       return data;
     },
     onSuccess: () => {
@@ -215,7 +230,7 @@ export function VisitasBaseTab({ baseFilter, bases, fechaDesde, fechaHasta, canG
       queryClient.invalidateQueries({ queryKey: ['visitas-base'] });
     },
     onError: (error: any) => {
-      toast.error(error.message || 'Error al analizar el documento');
+      toast.error(error.message || 'Error al analizar el documento', { duration: 15000 });
       queryClient.invalidateQueries({ queryKey: ['visitas-base'] });
     },
   });

@@ -67,6 +67,7 @@ REGLAS:
 - Basa tus conclusiones SOLO en lo que aparece en el documento`;
 
 serve(async (req) => {
+  let visitaEnCurso: string | null = null;
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -99,6 +100,7 @@ serve(async (req) => {
     const userId = user.id;
 
     const { visitaId } = await req.json();
+    visitaEnCurso = visitaId;
     if (!visitaId) {
       return new Response(
         JSON.stringify({ error: "visitaId es requerido" }),
@@ -350,6 +352,13 @@ serve(async (req) => {
     );
   } catch (error) {
     console.error("Error en análisis:", error);
+    if (visitaEnCurso) {
+      // Que no se quede en "procesando" si algo revienta a mitad
+      try {
+        const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+        await admin.from("visitas_base").update({ estado_analisis: "error" }).eq("id", visitaEnCurso).eq("estado_analisis", "procesando");
+      } catch { /* sin acción */ }
+    }
     return new Response(
       JSON.stringify({
         error: error instanceof Error ? error.message : "Error desconocido",
