@@ -244,7 +244,7 @@ export default function MaquinistaDetailPage() {
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-6 max-w-[1000px]">
+          <TabsList className="flex w-full max-w-full justify-start overflow-x-auto h-auto">
             <TabsTrigger value="certificaciones" className="flex items-center gap-2">
               <Train className="w-4 h-4" />
               Certificaciones
