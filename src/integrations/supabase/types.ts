@@ -29,6 +29,7 @@ export type Database = {
           tipo_accion: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           descripcion?: string | null
@@ -89,6 +90,7 @@ export type Database = {
           tipo: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           expediente_id: string
@@ -143,6 +145,7 @@ export type Database = {
           tipo: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           anio: number
           created_at?: string | null
@@ -190,6 +193,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           base_nombre: string
           created_at?: string | null
@@ -218,6 +222,7 @@ export type Database = {
           updated_at: string | null
           vigilar_vencimiento: boolean | null
         }
+        ComputedFields: never
         Insert: {
           aviso_dias?: number | null
           base_id: string
@@ -264,6 +269,7 @@ export type Database = {
           redes: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           activa?: boolean | null
           codigo?: string | null
@@ -292,6 +298,7 @@ export type Database = {
           nombre: string
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           descripcion?: string | null
@@ -320,6 +327,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           activo?: boolean
           categoria?: string
@@ -356,6 +364,7 @@ export type Database = {
           respuesta_ia: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -395,6 +404,7 @@ export type Database = {
           updated_by: string | null
           vigencia_1201_anios: number
         }
+        ComputedFields: never
         Insert: {
           acompanamientos_con_1201?: number
           acompanamientos_por_red?: number
@@ -446,6 +456,7 @@ export type Database = {
           updated_by: string | null
           vigencia_hasta: string | null
         }
+        ComputedFields: never
         Insert: {
           base_nombre: string
           canal?: string | null
@@ -502,6 +513,7 @@ export type Database = {
           tipo_documento: string | null
           titulo: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           estado: string
@@ -559,6 +571,7 @@ export type Database = {
           tipo_documento: string | null
           titulo: string | null
         }
+        ComputedFields: never
         Insert: {
           abiertos?: number
           created_at?: string
@@ -610,6 +623,7 @@ export type Database = {
           recibidos: number | null
           sondeo_id: string
         }
+        ComputedFields: never
         Insert: {
           abiertos?: number | null
           asignados: number
@@ -669,6 +683,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           base_nombre: string
           created_at?: string
@@ -716,6 +731,7 @@ export type Database = {
           updated_at: string | null
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           cerrado_por?: string | null
           cierre_manual?: boolean | null
@@ -780,6 +796,7 @@ export type Database = {
           updated_at: string | null
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           cerrado_por?: string | null
           cierre_manual?: boolean | null
@@ -839,6 +856,7 @@ export type Database = {
           tipo_renovacion: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           certificacion_id: string
           certificacion_nombre: string
@@ -890,6 +908,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -924,6 +943,115 @@ export type Database = {
           },
         ]
       }
+      maquinista_reincorporacion_adjuntos: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          maquinista_id: string
+          nombre: string
+          reincorporacion_id: string
+          ruta: string
+          tamano: number | null
+          tipo_mime: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          maquinista_id: string
+          nombre: string
+          reincorporacion_id: string
+          ruta: string
+          tamano?: number | null
+          tipo_mime?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          maquinista_id?: string
+          nombre?: string
+          reincorporacion_id?: string
+          ruta?: string
+          tamano?: number | null
+          tipo_mime?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maquinista_reincorporacion_adjuntos_maquinista_id_fkey"
+            columns: ["maquinista_id"]
+            isOneToOne: false
+            referencedRelation: "maquinistas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "maquinista_reincorporacion_adjuntos_reincorporacion_id_fkey"
+            columns: ["reincorporacion_id"]
+            isOneToOne: false
+            referencedRelation: "maquinista_reincorporaciones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      maquinista_reincorporaciones: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          fecha_aplicacion: string | null
+          fecha_reincorporacion: string
+          fecha_ultimo_servicio: string
+          id: string
+          maquinista_id: string
+          medidas: string[]
+          motivo: string | null
+          observaciones: string | null
+          responsable: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          fecha_aplicacion?: string | null
+          fecha_reincorporacion: string
+          fecha_ultimo_servicio: string
+          id?: string
+          maquinista_id: string
+          medidas?: string[]
+          motivo?: string | null
+          observaciones?: string | null
+          responsable?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          fecha_aplicacion?: string | null
+          fecha_reincorporacion?: string
+          fecha_ultimo_servicio?: string
+          id?: string
+          maquinista_id?: string
+          medidas?: string[]
+          motivo?: string | null
+          observaciones?: string | null
+          responsable?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "maquinista_reincorporaciones_maquinista_id_fkey"
+            columns: ["maquinista_id"]
+            isOneToOne: false
+            referencedRelation: "maquinistas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       maquinistas: {
         Row: {
           activo: boolean | null
@@ -942,6 +1070,7 @@ export type Database = {
           telefono: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           activo?: boolean | null
           apellidos: string
@@ -1011,6 +1140,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           acciones_tomadas?: string | null
           archivo_url?: string | null
@@ -1092,6 +1222,7 @@ export type Database = {
           obligatorio: boolean | null
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           actuacion_id?: string | null
           comentario_vencida?: string | null
@@ -1155,6 +1286,7 @@ export type Database = {
           tipo: string
           traslado_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actuacion_id?: string | null
           comentario_vencida?: string | null
@@ -1230,6 +1362,7 @@ export type Database = {
           tipo: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           comentario_vencida?: string | null
           created_at?: string
@@ -1292,6 +1425,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string | null
           base: string
@@ -1356,6 +1490,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           actuacion_plan_anual_id?: string | null
           comunicacion_asunto?: string | null
@@ -1444,6 +1579,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           apellidos?: string | null
           created_at?: string
@@ -1488,6 +1624,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           cerrado_por?: string | null
           created_at?: string
@@ -1544,6 +1681,7 @@ export type Database = {
           tipo_plan_anual: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           activo?: boolean
           categoria_plan?: string
@@ -1580,6 +1718,7 @@ export type Database = {
           registrado_por: string | null
           tipo: string
         }
+        ComputedFields: never
         Insert: {
           base_destino: string
           base_origen: string
@@ -1619,6 +1758,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -1654,6 +1794,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           acta_completa?: string | null
           archivo_nombre?: string | null
