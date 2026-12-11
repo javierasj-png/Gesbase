@@ -1,5 +1,5 @@
-// Procedimiento de inactividad de más de 30 días: tipos, etiquetas y cálculos compartidos
-// por la pestaña del maquinista, el dosier y el informe de auditoría.
+// Procedimiento de inactividad de más de 30 días: solo registro de aplicaciones (la habilitación la gestionan otros sistemas).
+// Tipos, etiquetas y cálculos compartidos por la pestaña del maquinista, el dosier y el informe de auditoría.
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 
 export const UMBRAL_DIAS = 30;
@@ -26,7 +26,6 @@ export const medidaCorta = (id: string) => MEDIDAS.find(m => m.id === id)?.corto
 export interface Reincorporacion {
   id: string;
   maquinista_id: string;
-  inactividad_id: string | null;
   fecha_ultimo_servicio: string;
   fecha_reincorporacion: string;
   motivo: string | null;
@@ -48,14 +47,6 @@ export interface AdjuntoReincorporacion {
   created_at: string;
 }
 
-export interface PeriodoInactividad {
-  id: string;
-  maquinista_id: string;
-  motivo: string;
-  fecha_inicio: string;
-  fecha_fin: string | null;
-}
-
 /** Días sin prestar servicio entre el último servicio y la reincorporación */
 export const diasAusencia = (desde: string, hasta: string) =>
   Math.max(0, differenceInCalendarDays(parseISO(hasta), parseISO(desde)));
@@ -72,24 +63,6 @@ export const ESTADO_LABEL: Record<EstadoAplicacion, string> = {
 export function estadoAplicacion(f: Pick<Reincorporacion, 'fecha_aplicacion' | 'fecha_reincorporacion'>): EstadoAplicacion {
   if (!f.fecha_aplicacion) return 'pendiente';
   return f.fecha_aplicacion <= f.fecha_reincorporacion ? 'en_plazo' : 'tras_reincorporacion';
-}
-
-/** ¿Este periodo de inactividad ya tiene ficha? (enlazada o con la misma fecha de reincorporación) */
-export const periodoTieneFicha = (p: PeriodoInactividad, fichas: Reincorporacion[]) =>
-  fichas.some(f => f.inactividad_id === p.id || (!!p.fecha_fin && f.fecha_reincorporacion === p.fecha_fin));
-
-/** Inactividades cerradas de más de 30 días sin ficha de aplicación registrada */
-export function periodosSinFicha(periodos: PeriodoInactividad[], fichas: Reincorporacion[]): PeriodoInactividad[] {
-  return periodos.filter(
-    p => !!p.fecha_fin && diasAusencia(p.fecha_inicio, p.fecha_fin) > UMBRAL_DIAS && !periodoTieneFicha(p, fichas),
-  );
-}
-
-/** Inactividades abiertas que ya superan los 30 días: al reincorporarse habrá que aplicar el procedimiento */
-export function periodosAbiertosLargos(periodos: PeriodoInactividad[], hoy: Date = new Date()): PeriodoInactividad[] {
-  return periodos.filter(
-    p => !p.fecha_fin && differenceInCalendarDays(hoy, parseISO(p.fecha_inicio)) > UMBRAL_DIAS,
-  );
 }
 
 /** Nombre de archivo seguro para la ruta de almacenamiento */

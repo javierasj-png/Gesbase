@@ -4,8 +4,8 @@ import { format, parseISO, addMonths, addYears, differenceInDays } from 'date-fn
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import {
-  diasAusencia, estadoAplicacion, medidaCorta, periodosSinFicha, ESTADO_LABEL, UMBRAL_DIAS,
-  type Reincorporacion, type AdjuntoReincorporacion, type PeriodoInactividad,
+  diasAusencia, estadoAplicacion, medidaCorta, ESTADO_LABEL, UMBRAL_DIAS,
+  type Reincorporacion, type AdjuntoReincorporacion,
 } from '@/lib/inactividad30';
 
 // ── Renfe colors ──
@@ -900,14 +900,12 @@ export async function generateDossierPDF(maquinistaId: string) {
   {
     const LABEL_INA = `Dosier — Inactividad más de ${UMBRAL_DIAS} días`;
     const sb = supabase as any;
-    const [{ data: fichasRaw }, { data: adjRaw }, { data: perRaw }] = await Promise.all([
+    const [{ data: fichasRaw }, { data: adjRaw }] = await Promise.all([
       sb.from('maquinista_reincorporaciones').select('*').eq('maquinista_id', maquinistaId).order('fecha_reincorporacion', { ascending: false }),
       sb.from('maquinista_reincorporacion_adjuntos').select('reincorporacion_id, nombre').eq('maquinista_id', maquinistaId),
-      sb.from('maquinista_inactividades').select('id, maquinista_id, motivo, fecha_inicio, fecha_fin').eq('maquinista_id', maquinistaId),
     ]);
     const fichas = (fichasRaw || []) as Reincorporacion[];
     const adjs = (adjRaw || []) as Pick<AdjuntoReincorporacion, 'reincorporacion_id' | 'nombre'>[];
-    const sinFicha = periodosSinFicha((perRaw || []) as PeriodoInactividad[], fichas);
     const f = (d: string | null) => (d ? format(parseISO(d), 'dd/MM/yyyy') : '-');
 
     doc.addPage();
@@ -917,7 +915,7 @@ export async function generateDossierPDF(maquinistaId: string) {
     doc.text(`7. Procedimiento de inactividad (más de ${UMBRAL_DIAS} días)`, 14, yi);
     yi += 4;
 
-    if (fichas.length === 0 && sinFicha.length === 0) {
+    if (fichas.length === 0) {
       doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...COOL_GRAY);
       doc.text('No hay aplicaciones del procedimiento registradas.', 18, yi + 3);
     } else {
@@ -935,14 +933,6 @@ export async function generateDossierPDF(maquinistaId: string) {
             docs.length ? docs.map(d => d.nombre).join('\n') : 'Sin ficha adjunta',
           ];
         }),
-        ...sinFicha.map(p => [
-          `${f(p.fecha_inicio)} - ${f(p.fecha_fin)}`,
-          String(diasAusencia(p.fecha_inicio, p.fecha_fin!)),
-          'Inactividad registrada',
-          '-',
-          'Sin aplicación registrada',
-          '-', '-', '-',
-        ]),
       ];
       autoTable(doc, {
         startY: yi + 2,

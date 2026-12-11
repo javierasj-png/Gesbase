@@ -1,21 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Maquinista con dos reincorporaciones registradas (una en plazo con ficha, otra tardía sin ficha)
-// y una inactividad de 45 días sin aplicación.
+// Maquinista con dos aplicaciones registradas: una en plazo con ficha y otra tardía sin ficha.
 const db: Record<string, Record<string, unknown>[]> = {
   maquinistas: [
     { id: 'm1', nombre: 'Ana', apellidos: 'Ruiz Gil', matricula: '1001', base: 'Olabeaga', activo: true, fecha_licencia: '2020-01-01' },
   ],
   bases_conduccion: [{ id: 'b1', nombre: 'Olabeaga', redes: 'convencional' }],
   maquinista_reincorporaciones: [
-    { id: 'r1', maquinista_id: 'm1', inactividad_id: null, fecha_ultimo_servicio: '2026-03-01', fecha_reincorporacion: '2026-05-10', motivo: 'Baja médica', fecha_aplicacion: '2026-05-09', medidas: ['documentacion', 'acompanamiento'], responsable: 'J. Alonso', observaciones: null, created_at: '' },
-    { id: 'r2', maquinista_id: 'm1', inactividad_id: null, fecha_ultimo_servicio: '2026-08-01', fecha_reincorporacion: '2026-09-15', motivo: 'Vacaciones y permiso', fecha_aplicacion: '2026-09-20', medidas: ['documentacion'], responsable: 'J. Alonso', observaciones: null, created_at: '' },
+    { id: 'r1', maquinista_id: 'm1', fecha_ultimo_servicio: '2026-03-01', fecha_reincorporacion: '2026-05-10', motivo: 'Baja médica', fecha_aplicacion: '2026-05-09', medidas: ['documentacion', 'acompanamiento'], responsable: 'J. Alonso', observaciones: null, created_at: '' },
+    { id: 'r2', maquinista_id: 'm1', fecha_ultimo_servicio: '2026-08-01', fecha_reincorporacion: '2026-09-15', motivo: 'Vacaciones y permiso', fecha_aplicacion: '2026-09-20', medidas: ['documentacion'], responsable: 'J. Alonso', observaciones: null, created_at: '' },
   ],
   maquinista_reincorporacion_adjuntos: [
     { id: 'a1', reincorporacion_id: 'r1', maquinista_id: 'm1', nombre: 'Ficha aplicación firmada.pdf' },
-  ],
-  maquinista_inactividades: [
-    { id: 'i1', maquinista_id: 'm1', motivo: 'baja_temporal', fecha_inicio: '2026-10-01', fecha_fin: '2026-11-15' },
   ],
 };
 
@@ -64,7 +60,6 @@ describe('procedimiento de inactividad en los PDF', () => {
     expect(todo).toContain('Aplicado tras la reincorporación');
     expect(todo).toContain('Ficha aplicación firmada.pdf');
     expect(todo).toContain('Sin ficha adjunta');
-    expect(todo).toContain('Sin aplicación registrada');
   });
 
   it('la auditoría incluye la sección 8 con el resumen', async () => {
@@ -72,8 +67,8 @@ describe('procedimiento de inactividad en los PDF', () => {
     await generateAuditoriaPDF({ bases: ['Olabeaga'], baseFilter: 'Olabeaga' });
     const todo = textos.join('\n');
     expect(todo).toContain('8. PROCEDIMIENTO DE INACTIVIDAD (MÁS DE 30 DÍAS)');
-    expect(todo).toMatch(/Reincorporaciones tras más de 30 días \(últimos 3 años\): 3\./);
-    expect(todo).toMatch(/Aplicado antes de reincorporarse: 1 \(33 %\)/);
+    expect(todo).toMatch(/Aplicaciones registradas \(últimos 3 años\): 2\./);
+    expect(todo).toMatch(/Aplicado antes de reincorporarse: 1 \(50 %\)/);
     expect(todo).toContain('Aplicaciones sin ficha adjunta: 1');
     expect(todo).toContain('Ruiz Gil, Ana');
   });

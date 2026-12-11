@@ -4,7 +4,6 @@ import { useToast } from '@/hooks/use-toast';
 import {
   nombreSeguro,
   type AdjuntoReincorporacion,
-  type PeriodoInactividad,
   type Reincorporacion,
 } from '@/lib/inactividad30';
 
@@ -21,26 +20,22 @@ export function useReincorporaciones(maquinistaId?: string) {
   const { toast } = useToast();
   const [fichas, setFichas] = useState<Reincorporacion[]>([]);
   const [adjuntos, setAdjuntos] = useState<AdjuntoReincorporacion[]>([]);
-  const [periodos, setPeriodos] = useState<PeriodoInactividad[]>([]);
   const [loading, setLoading] = useState(true);
   const [sinTabla, setSinTabla] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!maquinistaId) return;
     setLoading(true);
-    const [f, a, p] = await Promise.all([
+    const [f, a] = await Promise.all([
       db.from('maquinista_reincorporaciones').select('*').eq('maquinista_id', maquinistaId)
         .order('fecha_reincorporacion', { ascending: false }),
       db.from('maquinista_reincorporacion_adjuntos').select('*').eq('maquinista_id', maquinistaId)
         .order('created_at'),
-      db.from('maquinista_inactividades').select('id, maquinista_id, motivo, fecha_inicio, fecha_fin')
-        .eq('maquinista_id', maquinistaId).order('fecha_inicio', { ascending: false }),
     ]);
     // Si la migración no se ha aplicado, la tabla no existe
     setSinTabla(!!f.error && /relation|does not exist|schema cache/i.test(f.error.message || ''));
     setFichas((f.data as Reincorporacion[]) ?? []);
     setAdjuntos((a.data as AdjuntoReincorporacion[]) ?? []);
-    setPeriodos((p.data as PeriodoInactividad[]) ?? []);
     setLoading(false);
   }, [maquinistaId]);
 
@@ -158,5 +153,5 @@ export function useReincorporaciones(maquinistaId?: string) {
     await cargar();
   };
 
-  return { fichas, adjuntos, periodos, loading, sinTabla, guardar, eliminar, adjuntar, abrirAdjunto, borrarAdjunto };
+  return { fichas, adjuntos, loading, sinTabla, guardar, eliminar, adjuntar, abrirAdjunto, borrarAdjunto };
 }

@@ -3,7 +3,6 @@
 CREATE TABLE IF NOT EXISTS public.maquinista_reincorporaciones (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   maquinista_id uuid NOT NULL REFERENCES public.maquinistas(id) ON DELETE CASCADE,
-  inactividad_id uuid REFERENCES public.maquinista_inactividades(id) ON DELETE SET NULL,
   fecha_ultimo_servicio date NOT NULL,
   fecha_reincorporacion date NOT NULL,
   motivo text,

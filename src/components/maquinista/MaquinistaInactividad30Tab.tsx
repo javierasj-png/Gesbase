@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import {
-  CalendarClock, Plus, Loader2, Pencil, Trash2, Paperclip, Upload, FileText, AlertTriangle, Info, CheckCircle2, Clock,
+  CalendarClock, Plus, Loader2, Pencil, Trash2, Paperclip, Upload, FileText, CheckCircle2, Clock,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,10 +18,8 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useReincorporaciones, type DatosReincorporacion } from '@/hooks/useReincorporaciones';
-import { MOTIVO_LABEL, type MotivoInactividad } from '@/hooks/useInactividades';
 import {
-  MEDIDAS, UMBRAL_DIAS, ESTADO_LABEL, diasAusencia, estadoAplicacion, medidaCorta,
-  periodosAbiertosLargos, periodosSinFicha, type PeriodoInactividad, type Reincorporacion,
+  MEDIDAS, UMBRAL_DIAS, ESTADO_LABEL, diasAusencia, estadoAplicacion, medidaCorta, type Reincorporacion,
 } from '@/lib/inactividad30';
 
 interface Props {
@@ -33,7 +31,6 @@ const fmt = (d: string | null) => (d ? format(parseISO(d), 'dd/MM/yyyy') : '—'
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx';
 
 const VACIO: DatosReincorporacion = {
-  inactividad_id: null,
   fecha_ultimo_servicio: '',
   fecha_reincorporacion: '',
   motivo: '',
@@ -47,7 +44,7 @@ const tamano = (b: number | null) =>
   b == null ? '' : b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 
 export function MaquinistaInactividad30Tab({ maquinistaId, maquinistaNombre }: Props) {
-  const { fichas, adjuntos, periodos, loading, sinTabla, guardar, eliminar, adjuntar, abrirAdjunto, borrarAdjunto } =
+  const { fichas, adjuntos, loading, sinTabla, guardar, eliminar, adjuntar, abrirAdjunto, borrarAdjunto } =
     useReincorporaciones(maquinistaId);
 
   const [abierto, setAbierto] = useState(false);
@@ -60,22 +57,9 @@ export function MaquinistaInactividad30Tab({ maquinistaId, maquinistaNombre }: P
   const inputAdjuntar = useRef<HTMLInputElement>(null);
   const fichaAdjuntar = useRef<string | null>(null);
 
-  const pendientes = periodosSinFicha(periodos, fichas);
-  const abiertosLargos = periodosAbiertosLargos(periodos);
-
-  const nueva = (p?: PeriodoInactividad) => {
+  const nueva = () => {
     setEditId(undefined);
-    setForm(
-      p
-        ? {
-            ...VACIO,
-            inactividad_id: p.id,
-            fecha_ultimo_servicio: p.fecha_inicio,
-            fecha_reincorporacion: p.fecha_fin ?? '',
-            motivo: MOTIVO_LABEL[p.motivo as MotivoInactividad] ?? p.motivo,
-          }
-        : VACIO,
-    );
+    setForm(VACIO);
     setArchivos([]);
     setAbierto(true);
   };
@@ -83,7 +67,6 @@ export function MaquinistaInactividad30Tab({ maquinistaId, maquinistaNombre }: P
   const editar = (f: Reincorporacion) => {
     setEditId(f.id);
     setForm({
-      inactividad_id: f.inactividad_id,
       fecha_ultimo_servicio: f.fecha_ultimo_servicio,
       fecha_reincorporacion: f.fecha_reincorporacion,
       motivo: f.motivo ?? '',
@@ -171,31 +154,6 @@ export function MaquinistaInactividad30Tab({ maquinistaId, maquinistaNombre }: P
           <Plus className="w-4 h-4" /> Registrar aplicación
         </Button>
       </div>
-
-      {pendientes.map(p => (
-        <Card key={p.id} className="border-amber-300 bg-amber-50 dark:bg-amber-950/20">
-          <CardContent className="py-3 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-2 text-sm">
-              <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-              <span>
-                Inactividad del {fmt(p.fecha_inicio)} al {fmt(p.fecha_fin)} ({diasAusencia(p.fecha_inicio, p.fecha_fin!)} días) sin aplicación registrada.
-              </span>
-            </div>
-            <Button size="sm" variant="outline" onClick={() => nueva(p)}>Registrar</Button>
-          </CardContent>
-        </Card>
-      ))}
-
-      {abiertosLargos.map(p => (
-        <Card key={p.id} className="border-blue-200 bg-blue-50 dark:bg-blue-950/20">
-          <CardContent className="py-3 flex items-start gap-2 text-sm">
-            <Info className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
-            <span>
-              Inactivo desde el {fmt(p.fecha_inicio)}: ya supera los {UMBRAL_DIAS} días. Al reincorporarse habrá que aplicar el procedimiento.
-            </span>
-          </CardContent>
-        </Card>
-      ))}
 
       {fichas.length === 0 ? (
         <Card>
