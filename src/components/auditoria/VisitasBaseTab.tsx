@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import ReactMarkdown from 'react-markdown';
-import { exportMarkdownToDoc } from '@/utils/exportMarkdownToDoc';
+import { exportMarkdownToDoc, markdownToHtml } from '@/utils/exportMarkdownToDoc';
+import { generarPropuesta122 } from '@/utils/propuestaAuditoria122';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -56,38 +56,14 @@ export function VisitasBaseTab({ baseFilter, bases, fechaDesde, fechaHasta, canG
   const handleGenerarInforme = async (base: string) => {
     setGeneratingReportBase(base);
     try {
-      const { data, error } = await supabase.functions.invoke('generar-propuesta-auditoria', {
-        body: { baseFilter: base },
-      });
-      if (error) {
-        let realMsg = error.message;
-        try {
-          const ctx: any = (error as any).context;
-          if (ctx?.json) {
-            realMsg = ctx.json.error || ctx.json.warning || realMsg;
-          } else if (ctx?.body) {
-            const text = typeof ctx.body === 'string' ? ctx.body : await new Response(ctx.body).text();
-            try {
-              const parsed = JSON.parse(text);
-              realMsg = parsed.error || parsed.warning || text;
-            } catch {
-              realMsg = text || realMsg;
-            }
-          }
-        } catch { /* noop */ }
-        throw new Error(realMsg);
-      }
-      if (data?.informe) {
-        setReportContent(data.informe);
-        setReportBaseName(base);
-        setReportDialogOpen(true);
-        if (data.warning) toast.warning(data.warning);
-      } else {
-        throw new Error(data?.error || 'No se recibió el informe');
-      }
+      // Propuesta ordenada como la lista PREVER 122, con las cifras calculadas en GesBase (sin IA)
+      const informe = await generarPropuesta122(base);
+      setReportContent(informe);
+      setReportBaseName(base);
+      setReportDialogOpen(true);
     } catch (err: any) {
       console.error('Error generating report:', err);
-      toast.error(err.message || 'Error al generar el informe');
+      toast.error(err?.message || 'Error al generar el informe');
     } finally {
       setGeneratingReportBase(null);
     }
@@ -715,7 +691,7 @@ export function VisitasBaseTab({ baseFilter, bases, fechaDesde, fechaHasta, canG
             <div className="flex items-center justify-between">
               <DialogTitle className="flex items-center gap-2">
                 <FileBarChart className="w-5 h-5 text-primary" />
-                Informe de Propuesta de Auditoría
+                Propuesta de auditoría (lista 122)
               </DialogTitle>
               <Button
                 variant="outline"
@@ -735,9 +711,11 @@ export function VisitasBaseTab({ baseFilter, bases, fechaDesde, fechaHasta, canG
           </DialogHeader>
           {reportContent && (
             <ScrollArea className="max-h-[70vh] pr-4">
-              <div className="prose prose-sm max-w-none dark:prose-invert">
-                <ReactMarkdown>{reportContent}</ReactMarkdown>
-              </div>
+              {/* Misma conversión que el .doc: tablas, colores y resaltado amarillo. El texto va escapado. */}
+              <div
+                className="rounded-md bg-white p-6 text-sm leading-relaxed text-neutral-900 [&_table]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_h1]:mb-2 [&_h2]:mb-2 [&_h3]:mb-1"
+                dangerouslySetInnerHTML={{ __html: markdownToHtml(reportContent) }}
+              />
             </ScrollArea>
           )}
         </DialogContent>

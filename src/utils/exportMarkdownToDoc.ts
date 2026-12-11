@@ -17,6 +17,8 @@ const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 function inline(raw: string): string {
   return esc(raw)
+    // ==texto== → resaltado amarillo (lo que no se puede comprobar en GesBase)
+    .replace(/==(.+?)==/g, '<span style="background:#FFFF00;mso-highlight:yellow">$1</span>')
     .replace(/`([^`]+)`/g, '<span style="font-family:Consolas,monospace;color:#82005E">$1</span>')
     .replace(/\*\*\*(.+?)\*\*\*/g, `<b style="color:${MAGENTA}"><i>$1</i></b>`)
     .replace(/\*\*(.+?)\*\*/g, `<b style="color:${MAGENTA}">$1</b>`)
@@ -36,7 +38,7 @@ function nivelCelda(raw: string) {
 }
 
 /** Converts markdown to Word-compatible HTML with inline colours (Word ignores many CSS rules). */
-function markdownToHtml(md: string): string {
+export function markdownToHtml(md: string): string {
   const lines = md.split('\n');
   const out: string[] = [];
   let i = 0;

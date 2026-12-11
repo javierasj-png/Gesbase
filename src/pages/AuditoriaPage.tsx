@@ -42,6 +42,7 @@ import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery } from '@tanstack/react-query';
+import { evaluarPlanAnual } from '@/lib/auditoria/planAnual';
 import { useGlobalBaseFilter } from '@/hooks/useGlobalBaseFilter';
 
 interface CumplimientoBase {
@@ -254,38 +255,12 @@ export default function AuditoriaPage() {
           .gte('fecha_primer_servicio', threeYearsAgo);
         const maqsCon1201 = new Set((recientes1201 || []).map(e => e.maquinista_id));
 
-        // Drug coverage
-        const maqsConDrogas = new Set<string>();
-        (planAnualActs || []).filter(a => a.tipo === 'drogas').forEach(a => maqsConDrogas.add(a.maquinista_id));
-        acts1603ForPlan.filter(a => a.tipo === 'drogas').forEach(a => {
-          const mid = expMaqMap.get(a.expediente_id);
-          if (mid) maqsConDrogas.add(mid);
-        });
-        const coberturaDrogas = maqIds.length > 0 ? Math.round((maqsConDrogas.size / maqIds.length) * 100) : 0;
-
-        // Per-maquinista evaluation
-        let planAnualCumplen = 0;
-        for (const maqId of maqIds) {
-          const acompReq = maqsCon1201.has(maqId) ? 2 : 1;
-          const maqPlan = (planAnualActs || []).filter(a => a.maquinista_id === maqId);
-          const maq1603 = acts1603ForPlan.filter(a => expMaqMap.get(a.expediente_id) === maqId);
-          const allActs = [
-            ...maqPlan.map(a => ({ tipo: a.tipo, red: a.red, km: a.km_recorridos ? Number(a.km_recorridos) : 0, src: 'plan' })),
-            ...maq1603.map(a => ({ tipo: a.tipo, red: null as string | null, km: a.km_recorridos ? Number(a.km_recorridos) : 0, src: 'pe1603' })),
-          ];
-
-          let cumple = true;
-          for (const red of baseRedes) {
-            const regs = allActs.filter(a => a.tipo === 'registro' && (a.red === red || (a.src === 'pe1603' && a.red === null)));
-            if (regs.reduce((s, a) => s + a.km, 0) < 100) cumple = false;
-            const acomps = allActs.filter(a => a.tipo === 'acompanamiento' && (a.red === red || (a.src === 'pe1603' && a.red === null)));
-            if (acomps.length < acompReq) cumple = false;
-          }
-          if (allActs.filter(a => a.tipo === 'alcohol').length < 1) cumple = false;
-          if (cumple) planAnualCumplen++;
-        }
-
-        const planAnualPorcentaje = maqIds.length > 0 ? Math.round((planAnualCumplen / maqIds.length) * 100) : 0;
+        // Plan anual individual y cobertura de drogas (mismo cálculo que la propuesta de auditoría)
+        const acts1603ConMaq = acts1603ForPlan
+          .map(a => ({ maquinista_id: expMaqMap.get(a.expediente_id) || '', tipo: a.tipo, km_recorridos: a.km_recorridos }))
+          .filter(a => a.maquinista_id);
+        const { cumplen: planAnualCumplen, porcentaje: planAnualPorcentaje, coberturaDrogas } =
+          evaluarPlanAnual(maqIds, baseRedes, planAnualActs || [], acts1603ConMaq, maqsCon1201);
 
         results.push({
           base: baseNombre,
