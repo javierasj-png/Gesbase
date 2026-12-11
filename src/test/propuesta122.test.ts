@@ -91,6 +91,12 @@ describe('propuesta de auditoría (lista 122)', () => {
     expect(markdownToHtml(construirPropuesta122(d))).not.toContain('<img');
   });
 
+  it('documentación: sin «Circular» y con lo que da GesBase', () => {
+    expect(md).not.toContain('Circular');
+    expect(md).toContain('| Aplicación RV-SGS-PE-16-03 | Sí. PE 16.03 |');
+    expect(md).toContain('| Relación de PIRSC | ==No. Pedir a la base== |');
+  });
+
   it('umbrales del plan', () => {
     expect([nivelPlan(81), nivelPlan(80), nivelPlan(65), nivelPlan(64.9), nivelPlan(50), nivelPlan(49)])
       .toEqual(['Satisfactorio', 'Aceptable', 'Aceptable', 'Mejorable', 'Mejorable', 'Insuficiente']);

@@ -77,7 +77,6 @@ function titulos(x: unknown): string[] {
 
 export function construirPropuesta122(d: DatosPropuesta): string {
   const hoy = new Date(d.hoy); hoy.setHours(23, 59, 59, 999);
-  const hoyISO = format(d.hoy, 'yyyy-MM-dd');
   const activos = d.maquinistas.filter(m => m.activo);
   const inactivos = d.maquinistas.length - activos.length;
   const porId = new Map(d.maquinistas.map(m => [m.id, m]));
@@ -383,22 +382,25 @@ export function construirPropuesta122(d: DatosPropuesta): string {
   P();
 
   P('## 8. Documentación que se pide a la base');
-  [
-    'Relación de reconocimientos y reciclajes',
-    'Copia del gráfico en vigor',
-    'Actas de validación de gráfico de personal de conducción (RV-SGS-PE-07-02)',
-    'Actas de validación de gráfico de material (RV-SGS-PE-07-03)',
-    'Relación de documentación recibida con fecha de recepción, fecha de entrada en vigor, CR, anomalías, nº de agentes y observaciones',
-    'Relación de entrega, individual o colectiva',
-    'Relación de registro de PAI',
-    'Relación de PIRSC',
-    'Cumplimiento del Plan de Acción (vale con copia del PREVER)',
-    'Relación de personal con las habilitaciones de vehículos y líneas',
-    'Aplicación RV-SGS-PE-12-01 (antigua Circular O. nº 1)',
-    'Aplicación RV-SGS-PE-16-03 (antigua Circular O. nº 2)',
-    'Registro de aplicación del procedimiento de inactividad de más de 30 días',
-  ].forEach(x => P(`- ${x}`));
+  P(`Lo que ya da GesBase no hace falta pedirlo: se saca de la pantalla indicada. ${Y('Lo resaltado')} hay que pedirlo a la base.`);
   P();
-  P(`*Generado por GesBase el ${f(d.hoy)} con datos a esa fecha (${hoyISO}).*`);
+  const SI = (donde: string) => `Sí. ${donde}`;
+  const NO = Y('No. Pedir a la base');
+  T(['Documento', 'En GesBase'], [
+    ['Relación de reconocimientos y reciclajes', `En parte. Licencias en Maquinistas. ${Y('Reconocimientos y reciclajes: pedir a la base')}`],
+    ['Copia del gráfico en vigor', NO],
+    ['Actas de validación de gráfico de personal de conducción (RV-SGS-PE-07-02)', NO],
+    ['Actas de validación de gráfico de material (RV-SGS-PE-07-03)', NO],
+    ['Relación de documentación recibida con fecha de recepción, fecha de entrada en vigor, CR, anomalías, nº de agentes y observaciones', NO],
+    ['Relación de entrega, individual o colectiva', `En parte. Lectura por maquinista en Documentación reglamentaria. ${Y('Relación de entrega: pedir a la base')}`],
+    ['Relación de registro de PAI', NO],
+    ['Relación de PIRSC', NO],
+    ['Cumplimiento del Plan de Acción (vale con copia del PREVER)', NO],
+    ['Relación de personal con las habilitaciones de vehículos y líneas', SI('Certificaciones → Control por maquinista (Exportar Excel)')],
+    ['Aplicación RV-SGS-PE-12-01', SI('PE 12.01')],
+    ['Aplicación RV-SGS-PE-16-03', SI('PE 16.03')],
+    ['Registro de aplicación del procedimiento de inactividad de más de 30 días', SI('Ficha del maquinista → Inactividad +30 d')],
+  ]);
+  P(`*Generado por GesBase el ${f(d.hoy)}.*`);
   return L.join('\n');
 }
