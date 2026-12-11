@@ -19,7 +19,8 @@ import {
   ShieldCheck,
   RefreshCw,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  CalendarClock
 } from 'lucide-react';
 import { useMaquinistaDetail } from '@/hooks/useMaquinistaDetail';
 import { MaquinistaCertificacionesTab } from '@/components/maquinista/MaquinistaCertificacionesTab';
@@ -27,6 +28,7 @@ import { MaquinistaPE1603Tab } from '@/components/maquinista/MaquinistaPE1603Tab
 import { MaquinistaPE1201Tab } from '@/components/maquinista/MaquinistaPE1201Tab';
 import { MaquinistaPlanAnualTab } from '@/components/maquinista/MaquinistaPlanAnualTab';
 import { MaquinistaSeguimientoEspecialTab } from '@/components/maquinista/MaquinistaSeguimientoEspecialTab';
+import { MaquinistaInactividad30Tab } from '@/components/maquinista/MaquinistaInactividad30Tab';
 import { generateDossierPDF } from '@/utils/generateDossierPDF';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
@@ -242,7 +244,7 @@ export default function MaquinistaDetailPage() {
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-5 max-w-[820px]">
+          <TabsList className="grid w-full grid-cols-6 max-w-[1000px]">
             <TabsTrigger value="certificaciones" className="flex items-center gap-2">
               <Train className="w-4 h-4" />
               Certificaciones
@@ -262,6 +264,10 @@ export default function MaquinistaDetailPage() {
             <TabsTrigger value="pe1201" className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4" />
               PE 12.01
+            </TabsTrigger>
+            <TabsTrigger value="inactividad30" className="flex items-center gap-2" title="Procedimiento de inactividad de más de 30 días">
+              <CalendarClock className="w-4 h-4" />
+              Inactividad +30 d
             </TabsTrigger>
           </TabsList>
 
@@ -382,6 +388,14 @@ export default function MaquinistaDetailPage() {
               maquinistaId={maquinista.id}
               maquinistaNombre={`${maquinista.nombre} ${maquinista.apellidos}`}
               onRefetch={refetch}
+            />
+          </TabsContent>
+
+          {/* Tab: Procedimiento de inactividad > 30 días */}
+          <TabsContent value="inactividad30">
+            <MaquinistaInactividad30Tab
+              maquinistaId={maquinista.id}
+              maquinistaNombre={`${maquinista.nombre} ${maquinista.apellidos}`}
             />
           </TabsContent>
 

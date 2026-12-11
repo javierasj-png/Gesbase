@@ -3,6 +3,10 @@ import autoTable from 'jspdf-autotable';
 import { format, parseISO, addMonths, addYears, differenceInDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  diasAusencia, estadoAplicacion, medidaCorta, periodosSinFicha, ESTADO_LABEL, UMBRAL_DIAS,
+  type Reincorporacion, type AdjuntoReincorporacion, type PeriodoInactividad,
+} from '@/lib/inactividad30';
 
 // ── Renfe colors ──
 const MAGENTA: [number, number, number] = [130, 0, 94];
@@ -887,6 +891,78 @@ export async function generateDossierPDF(maquinistaId: string) {
           styles: { fontSize: 7, cellPadding: 2, lineColor: COOL_GRAY, lineWidth: 0.3 },
         });
       }
+    }
+  }
+
+  // ═══════════════════════════════════════
+  // SECCIÓN 7: PROCEDIMIENTO DE INACTIVIDAD (> 30 DÍAS)
+  // ═══════════════════════════════════════
+  {
+    const LABEL_INA = `Dosier — Inactividad más de ${UMBRAL_DIAS} días`;
+    const sb = supabase as any;
+    const [{ data: fichasRaw }, { data: adjRaw }, { data: perRaw }] = await Promise.all([
+      sb.from('maquinista_reincorporaciones').select('*').eq('maquinista_id', maquinistaId).order('fecha_reincorporacion', { ascending: false }),
+      sb.from('maquinista_reincorporacion_adjuntos').select('reincorporacion_id, nombre').eq('maquinista_id', maquinistaId),
+      sb.from('maquinista_inactividades').select('id, maquinista_id, motivo, fecha_inicio, fecha_fin').eq('maquinista_id', maquinistaId),
+    ]);
+    const fichas = (fichasRaw || []) as Reincorporacion[];
+    const adjs = (adjRaw || []) as Pick<AdjuntoReincorporacion, 'reincorporacion_id' | 'nombre'>[];
+    const sinFicha = periodosSinFicha((perRaw || []) as PeriodoInactividad[], fichas);
+    const f = (d: string | null) => (d ? format(parseISO(d), 'dd/MM/yyyy') : '-');
+
+    doc.addPage();
+    addPageHeader(doc, LABEL_INA);
+    let yi = PAGE_HEADER_H + 8;
+    doc.setFontSize(12); doc.setFont('helvetica', 'bold'); doc.setTextColor(...MAGENTA);
+    doc.text(`7. Procedimiento de inactividad (más de ${UMBRAL_DIAS} días)`, 14, yi);
+    yi += 4;
+
+    if (fichas.length === 0 && sinFicha.length === 0) {
+      doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...COOL_GRAY);
+      doc.text('No hay aplicaciones del procedimiento registradas.', 18, yi + 3);
+    } else {
+      const filas = [
+        ...fichas.map(r => {
+          const docs = adjs.filter(a => a.reincorporacion_id === r.id);
+          return [
+            `${f(r.fecha_ultimo_servicio)} - ${f(r.fecha_reincorporacion)}`,
+            String(diasAusencia(r.fecha_ultimo_servicio, r.fecha_reincorporacion)),
+            r.motivo || '-',
+            f(r.fecha_aplicacion),
+            ESTADO_LABEL[estadoAplicacion(r)],
+            (r.medidas || []).map(medidaCorta).join(', ') || '-',
+            r.responsable || '-',
+            docs.length ? docs.map(d => d.nombre).join('\n') : 'Sin ficha adjunta',
+          ];
+        }),
+        ...sinFicha.map(p => [
+          `${f(p.fecha_inicio)} - ${f(p.fecha_fin)}`,
+          String(diasAusencia(p.fecha_inicio, p.fecha_fin!)),
+          'Inactividad registrada',
+          '-',
+          'Sin aplicación registrada',
+          '-', '-', '-',
+        ]),
+      ];
+      autoTable(doc, {
+        startY: yi + 2,
+        head: [['Ausencia', 'Días', 'Motivo', 'Aplicación', 'Estado', 'Medidas', 'Responsable', 'Ficha / adjuntos']],
+        body: filas,
+        theme: 'grid',
+        headStyles: { fillColor: MAGENTA, textColor: WHITE, fontStyle: 'bold', fontSize: 7 },
+        styles: { fontSize: 7, cellPadding: 2, lineColor: COOL_GRAY, lineWidth: 0.3, textColor: DARK },
+        columnStyles: { 0: { cellWidth: 30 }, 1: { cellWidth: 10, halign: 'center' }, 7: { cellWidth: 38 } },
+        didParseCell: (data: any) => {
+          if (data.section !== 'body') return;
+          const v = String(data.cell.raw);
+          if (data.column.index === 4) {
+            if (v === ESTADO_LABEL.en_plazo) data.cell.styles.textColor = GREEN;
+            else if (v === ESTADO_LABEL.tras_reincorporacion) data.cell.styles.textColor = YELLOW;
+            else data.cell.styles.textColor = RED;
+          }
+          if (data.column.index === 7 && v === 'Sin ficha adjunta') data.cell.styles.textColor = RED;
+        },
+      });
     }
   }
 

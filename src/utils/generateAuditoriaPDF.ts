@@ -4,6 +4,10 @@ import { format, parseISO, addMonths, differenceInDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { supabase } from '@/integrations/supabase/client';
 import { getCumplimientoRGB } from '@/lib/cumplimientoUmbral';
+import {
+  diasAusencia, estadoAplicacion, medidaCorta, periodosSinFicha, ESTADO_LABEL, UMBRAL_DIAS,
+  type Reincorporacion, type PeriodoInactividad,
+} from '@/lib/inactividad30';
 import { ajusteAgregado, ajusteIndividual, suma4, type Cuatro4 } from '@/lib/docReglamentaria/ajusteSondeo';
 import type { Actuacion, ResumenDesglose } from '@/lib/docReglamentaria/justificaciones';
 
@@ -941,6 +945,98 @@ export async function generateAuditoriaPDF(options: AuditoriaPDFOptions) {
         });
         y = tableEndY(doc, y) + 6;
       }
+    }
+  }
+
+  // ── SECCIÓN 8: PROCEDIMIENTO DE INACTIVIDAD (> 30 DÍAS) ──
+  {
+    const sb = supabase as any;
+    const lotes = (ids: string[], n = 200) => Array.from({ length: Math.ceil(ids.length / n) }, (_, i) => ids.slice(i * n, i * n + n));
+    const fichas: Reincorporacion[] = [];
+    const adjs: { reincorporacion_id: string }[] = [];
+    const periodos: PeriodoInactividad[] = [];
+    for (const ids of lotes(maqIdsAll)) {
+      const [{ data: fr }, { data: ar }, { data: pr }] = await Promise.all([
+        sb.from('maquinista_reincorporaciones').select('*').in('maquinista_id', ids).gte('fecha_reincorporacion', threeYearsAgoISO),
+        sb.from('maquinista_reincorporacion_adjuntos').select('reincorporacion_id').in('maquinista_id', ids),
+        sb.from('maquinista_inactividades').select('id, maquinista_id, motivo, fecha_inicio, fecha_fin').in('maquinista_id', ids).gte('fecha_inicio', threeYearsAgoISO),
+      ]);
+      fichas.push(...((fr || []) as Reincorporacion[]));
+      adjs.push(...((ar || []) as { reincorporacion_id: string }[]));
+      periodos.push(...((pr || []) as PeriodoInactividad[]));
+    }
+    const nAdj = new Map<string, number>();
+    for (const a of adjs) nAdj.set(a.reincorporacion_id, (nAdj.get(a.reincorporacion_id) || 0) + 1);
+    const sinFicha = periodosSinFicha(periodos, fichas);
+
+    const LABEL = 'Informe de Auditoría SGS';
+    doc.addPage();
+    addPageHeader(doc, LABEL);
+    y = sectionTitle(doc, `8. PROCEDIMIENTO DE INACTIVIDAD (MÁS DE ${UMBRAL_DIAS} DÍAS)`, PAGE_HEADER_H + 8);
+
+    const enPlazo = fichas.filter(f => estadoAplicacion(f) === 'en_plazo').length;
+    const tarde = fichas.filter(f => estadoAplicacion(f) === 'tras_reincorporacion').length;
+    const sinAplicar = fichas.filter(f => estadoAplicacion(f) === 'pendiente').length + sinFicha.length;
+    const sinAdjunto = fichas.filter(f => !nAdj.get(f.id)).length;
+    const total = fichas.length + sinFicha.length;
+    doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK);
+    const resumen = total
+      ? `Reincorporaciones tras más de ${UMBRAL_DIAS} días (últimos 3 años): ${total}. Aplicado antes de reincorporarse: ${enPlazo} (${Math.round((enPlazo / total) * 100)} %). ` +
+        `Tras la reincorporación: ${tarde}. Sin aplicar: ${sinAplicar}. Aplicaciones sin ficha adjunta: ${sinAdjunto}.`
+      : '';
+    if (resumen) {
+      const lineas = doc.splitTextToSize(resumen, doc.internal.pageSize.getWidth() - MARGIN * 2);
+      doc.text(lineas, MARGIN, y);
+      y += lineas.length * 4 + 3;
+    } else {
+      y = emptyNote(doc, 'Sin reincorporaciones tras inactividad de más de 30 días en el periodo.', y);
+    }
+
+    for (const baseNombre of basesToReport) {
+      const deBase = (id: string) => (maqMapVig.get(id) as any)?.base === baseNombre;
+      const fb = fichas.filter(f => deBase(f.maquinista_id));
+      const pb = sinFicha.filter(p => deBase(p.maquinista_id));
+      if (!fb.length && !pb.length) continue;
+      y = needSpace(doc, y, 22, LABEL);
+      y = baseSubHeader(doc, baseNombre, y) + 1;
+      const nombre = (id: string) => { const m: any = maqMapVig.get(id); return m ? `${m.apellidos}, ${m.nombre}` : '-'; };
+      const filas = [
+        ...fb.map(r => [
+          nombre(r.maquinista_id),
+          `${fmt(r.fecha_ultimo_servicio)} - ${fmt(r.fecha_reincorporacion)}`,
+          String(diasAusencia(r.fecha_ultimo_servicio, r.fecha_reincorporacion)),
+          fmt(r.fecha_aplicacion),
+          ESTADO_LABEL[estadoAplicacion(r)],
+          (r.medidas || []).map(medidaCorta).join(', ') || '-',
+          r.responsable || '-',
+          nAdj.get(r.id) ? `Sí (${nAdj.get(r.id)})` : 'No',
+        ]),
+        ...pb.map(p => [
+          nombre(p.maquinista_id),
+          `${fmt(p.fecha_inicio)} - ${fmt(p.fecha_fin)}`,
+          String(diasAusencia(p.fecha_inicio, p.fecha_fin!)),
+          '-',
+          'Sin aplicación registrada',
+          '-', '-', 'No',
+        ]),
+      ].sort((a, b) => a[0].localeCompare(b[0], 'es'));
+      autoTable(doc, {
+        ...tableStyle,
+        startY: y,
+        head: [['Maquinista', 'Ausencia', 'Días', 'Aplicación', 'Estado', 'Medidas', 'Responsable', 'Ficha']],
+        body: filas,
+        bodyStyles: { textColor: DARK },
+        columnStyles: { 2: { halign: 'center' }, 7: { halign: 'center' } },
+        didParseCell: (data: any) => {
+          if (data.section !== 'body') return;
+          const v = String(data.cell.raw);
+          if (data.column.index === 4) {
+            data.cell.styles.textColor = v === ESTADO_LABEL.en_plazo ? GREEN : v === ESTADO_LABEL.tras_reincorporacion ? YELLOW : RED;
+          }
+          if (data.column.index === 7 && v === 'No') data.cell.styles.textColor = RED;
+        },
+      });
+      y = tableEndY(doc, y) + 6;
     }
   }
 
